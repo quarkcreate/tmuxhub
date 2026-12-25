@@ -1,0 +1,16 @@
+# 运行时数据（不进库）
+agents.json
+tasks.json
+log/
+state/
+inbox/
+.quota_check.json
+*.tmp
+.lock
+
+# Python
+__pycache__/
+*.pyc
+.ui_token
+config.json
+projects.json

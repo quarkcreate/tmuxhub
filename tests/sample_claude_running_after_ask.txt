@@ -1,0 +1,20 @@
+⏺ 收到，先跑一遍检查，再把结果发给你。
+
+⏺ Bash(sleep 60; echo 示例命令一 | tail -45; echo =====E; echo 示例命令二 | tail
+      -14 | cat -v | cut -c1-260; echo 示例…)
+  ⎿  Running… (2m 6s)
+
+⏺ Bash(cd /tmp/example && grep -nE '^def |^[A-Z_]+ = ' example.py; echo
+      示例命令三 | cut -c1-1…)
+  ⎿  Waiting…
+     (ctrl+b twice to run in background)
+
+✶ Razzmatazzing… (2m 14s · ↓ 4.0k tokens)
+  ⎿  Tip: Use /btw to ask a side question without interrupting Claude
+
+───────────────────────────────────────────────────────────────────────── 1111 ─
+❯
+────────────────────────────────────────────────────────────────────────────────
+  5h: 18% (resets 20:30) | 7d: 5% (resets 四 12:00) | Opus 5.6 | example | c…
+  ⏵⏵ auto mode on · 2 shells · esc to interrupt · ← 1 agent · ↓ to manage
+                                        ✔ Update installed · /restart to apply

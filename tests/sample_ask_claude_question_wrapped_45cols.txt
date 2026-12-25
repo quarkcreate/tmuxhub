@@ -1,0 +1,13 @@
+─────────────────────────────────────────────
+  Ask  水果   颜色   大小   Submit
+
+  水果选哪一个？
+    1. 苹果
+       选择苹果
+    2. 梨
+       选择梨
+  ❯ 3. Type something else
+
+  enter to submit · ctrl+g to edit in Vim ·
+  esc to cancel
+────────────────────────────────────── boss ─

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""CI 冒烟测试用的假 claude：画一个空闲的输入框，收到提交就记下来并显示在输入框上方。
+不联网、不读任何配置。收到的内容追加写到本文件同目录的 received.log（每行一个 JSON）。"""
+import json
+import os
+import select
+import shutil
+import sys
+import termios
+import tty
+from pathlib import Path
+
+LOG = Path(__file__).resolve().parent / "received.log"
+MARK_LEN = 7  # 消息结尾的短码“#xxxxxx”，单独占一行，免得被折断
+
+
+def draw(history, buf):
+    size = shutil.get_terminal_size((100, 40))
+    rule = "─" * (size.columns - 1)
+    step = max(20, size.columns // 2 - 4)  # 中文占两格
+    lines = ["fake claude (ci smoke)", ""]
+    for msg in history[-3:]:
+        head, tail = msg[:-MARK_LEN], msg[-MARK_LEN:]
+        lines.append("● 收到：")
+        lines += ["  " + head[i:i + step] for i in range(0, len(head), step)]
+        lines += ["  " + tail, ""]
+    rows = ["❯ " + x if i == 0 else "  " + x for i, x in enumerate(buf.split("\n"))] if buf else ["❯ "]
+    lines += [rule, *rows, rule, "  ? for shortcuts"]
+    lines = ([""] * max(0, size.lines - len(lines)) + lines)[-size.lines:]
+    sys.stdout.write("\x1b[H\x1b[2J" + "\r\n".join(lines))
+    sys.stdout.flush()
+
+
+def main():
+    if "--version" in sys.argv or "-v" in sys.argv:
+        print("0.0.0 (fake claude for CI)")
+        return
+    if not sys.stdin.isatty():
+        return
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    tty.setraw(fd)
+    sys.stdout.write("\x1b[?2004h")
+    history, buf, pasting, last, pending = [], "", False, None, ""
+    try:
+        while True:
+            state = (len(history), buf, shutil.get_terminal_size((100, 40)))
+            if state != last:
+                draw(history, buf)
+                last = state
+            if not select.select([fd], [], [], 0.1)[0]:
+                continue
+            data = os.read(fd, 65536)
+            if not data:
+                return
+            pending += data.decode("utf-8", "replace")
+            while pending:
+                if pending.startswith("\x1b[200~"):
+                    pasting, pending = True, pending[6:]
+                    continue
+                if pending.startswith("\x1b[201~"):
+                    pasting, pending = False, pending[6:]
+                    continue
+                ch, pending = pending[0], pending[1:]
+                if pasting:
+                    buf += "\n" if ch == "\r" else ch
+                elif ch == "\r":
+                    if buf:
+                        with open(LOG, "a", encoding="utf-8") as f:
+                            f.write(json.dumps({"text": buf}, ensure_ascii=False) + "\n")
+                        history.append(buf.replace("\n", " "))
+                        buf = ""
+                elif ch == "\x15":
+                    buf = ""
+                elif ch == "\x7f":
+                    buf = buf[:-1]
+                elif ch == "\x03":
+                    return
+                elif ch >= " ":
+                    buf += ch
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+if __name__ == "__main__":
+    main()

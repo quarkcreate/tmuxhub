@@ -1,0 +1,21 @@
+# Sample screen in the format of `tmux capture-pane -p` (made-up content)
+# (blank lines removed). At that time the DS hook state file still said {"state":"ask"}
+# (23 hours old); the user had pressed Esc on a confirmation box.
+⏺ Bash(cd /Volumes/demo-disk/project-temp/wt-demo && sed -n '1,38p' ui.py)
+  ⎿  #!/usr/bin/env python3
+     """hub 图形界面：本机网页 http://127.0.0.1:8765
+     只监听本机；所有操作都转给 hub 命令或 tmux，和终端里用的是同一批会话。"""
+     … +35 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to /Users/alice/demo-app
+  ⎿  Allowed by auto mode
+  Thought for 2s (ctrl+o to expand)
+⏺ Bash(cd /Volumes/demo-disk/project-temp/alt-demo1 && python3 setup.py && env -u HUB_HOME -u HUB_PROJECT -u HUB_AGENT
+      AGENTHUB_ROOT=/Volumes/demo-disk/project-temp/op…)
+  ⎿  Interrupted · What should Claude do instead?
+───────────────────────────────────────────────────────────────────────────── deepseek ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────
+  Ollama $20.00/$20 (100%, resets 01/07) | 7d 10000req 1000.0M↑ 1.0M↓ | deepseek-v4.1-flash:cloud | demo-app | ctx 14%
+  ⏵⏵ auto mode on (shift+tab to cycle)
+                                                                                ✔ Update installed · Restart to update
+                                                                                new task? /clear to save 100.0k tokens

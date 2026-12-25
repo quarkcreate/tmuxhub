@@ -1,0 +1,21 @@
+[Unit]
+Description=tmuxhub 开机拉起会话
+Wants=__SVC__-ui.service __SVC__-deliverd.service
+After=__SVC__-ui.service __SVC__-deliverd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+KillMode=process
+Environment=TMUXHUB_ROOT=__HUB_HOME__
+Environment=AGENTHUB_ROOT=__HUB_HOME__
+Environment=HUB_NO_AUTOUP=__NO_AUTOUP__
+Environment=HUB_NO_ENSURE_DELIVERD=1
+Environment=PATH=__CAPTURE_PATH__
+Environment=SHELL=__CAPTURE_SHELL__
+Environment=LANG=C.UTF-8
+ExecCondition=/bin/sh -c 'test "${HUB_NO_AUTOUP:-0}" != "1"'
+ExecStart=__PYTHON__ __HUB_BIN__ up
+
+[Install]
+WantedBy=default.target

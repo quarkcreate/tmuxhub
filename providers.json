@@ -1,0 +1,1118 @@
+{
+  "claude": {
+    "id": "claude",
+    "name": "Claude（官方登录）",
+    "kind": "claude-shell",
+    "images": true,
+    "base_url": null,
+    "needs_key": false,
+    "key_env": "ANTHROPIC_AUTH_TOKEN",
+    "default_model": "opus",
+    "quota_by_model": false,
+    "models": [
+      {"id": "opus", "name": "opus · 自动（跟随 Claude Code 默认）"},
+      {"id": "sonnet", "name": "sonnet · 自动（跟随 Claude Code 默认）"},
+      {"id": "haiku", "name": "haiku · 自动（跟随 Claude Code 默认）"},
+      {"id": "claude-opus-5-6", "name": "Opus 5.6"},
+      {"id": "claude-sonnet-5-6", "name": "Sonnet 5.6"},
+      {"id": "claude-opus-5-5", "name": "Opus 5.5"},
+      {"id": "claude-sonnet-5-5", "name": "Sonnet 5.5"},
+      {"id": "claude-haiku-5-5", "name": "Haiku 5.5"}
+    ],
+    "extra_env": {
+      "ANTHROPIC_API_KEY": "",
+      "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
+    },
+    "tips": "用 Claude 账号：先在终端运行一次 claude 登录；这里不用填接口地址和密钥。"
+  },
+  "ollama": {
+    "id": "ollama",
+    "name": "Ollama（本地/云端）",
+    "kind": "claude-shell",
+    "images": "unknown",
+    "base_url": "http://localhost:11434",
+    "needs_key": false,
+    "key_env": "ANTHROPIC_AUTH_TOKEN",
+    "default_model": null,
+    "models": [],
+    "extra_env": {
+      "ANTHROPIC_AUTH_TOKEN": "ollama",
+      "ANTHROPIC_API_KEY": "",
+      "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
+    },
+    "tips": "先启动 ollama serve；云端模型名以 :cloud 结尾，需要 ollama 云端订阅。也可直接拉取/运行 Meta Llama 系列模型。"
+  },
+  "deepseek": {
+    "id": "deepseek",
+    "name": "DeepSeek（官方 Anthropic 端点）",
+    "kind": "claude-shell",
+    "images": "unknown",
+    "base_url": "https://api.deepseek.com/anthropic",
+    "needs_key": true,
+    "key_env": "ANTHROPIC_AUTH_TOKEN",
+    "default_model": "deepseek-chat",
+    "models": [
+      "deepseek-chat",
+      "deepseek-reasoner"
+    ],
+    "extra_env": {
+      "ANTHROPIC_API_KEY": "",
+      "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
+    },
+    "tips": "端点不要带 /v1；ANTHROPIC_API_KEY 必须置空；deepseek-reasoner 实际上下文约 102K。",
+    "signup_url": "https://platform.deepseek.com/api_keys"
+  },
+  "kimi": {
+    "id": "kimi",
+    "name": "Kimi / Moonshot（官方 Anthropic 端点）",
+    "kind": "claude-shell",
+    "images": "unknown",
+    "base_url": "https://api.moonshot.cn/anthropic",
+    "needs_key": true,
+    "key_env": "ANTHROPIC_AUTH_TOKEN",
+    "default_model": "kimi-k2-0905-preview",
+    "models": [
+      "kimi-k2-0905-preview",
+      "kimi-k2-turbo-preview",
+      "kimi-k3"
+    ],
+    "extra_env": {
+      "ANTHROPIC_API_KEY": "",
+      "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
+    },
+    "tips": "国内用 .cn 端点，海外用 api.moonshot.ai；模型名以 Moonshot 控制台为准；遗留 ANTHROPIC_API_KEY 会导致 401。",
+    "signup_url": "https://platform.moonshot.cn/console/api-keys"
+  },
+  "glm": {
+    "id": "glm",
+    "name": "智谱 GLM（官方 Anthropic 端点）",
+    "kind": "claude-shell",
+    "images": "unknown",
+    "base_url": "https://open.bigmodel.cn/api/anthropic",
+    "needs_key": true,
+    "key_env": "ANTHROPIC_AUTH_TOKEN",
+    "default_model": "glm-4.6",
+    "models": [
+      "glm-4.6",
+      "glm-4.5"
+    ],
+    "extra_env": {
+      "ANTHROPIC_API_KEY": "",
+      "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
+    },
+    "tips": "端点必须包含 /api/anthropic（少了会报 1113）；显式指定 GLM 大杯模型，否则可能用旧版。",
+    "signup_url": "https://open.bigmodel.cn/usercenter/apikeys"
+  },
+  "qwen": {
+    "id": "qwen",
+    "name": "通义 Qwen（阿里云百炼 Anthropic 端点）",
+    "kind": "claude-shell",
+    "images": "unknown",
+    "base_url": "https://dashscope.aliyuncs.com/apps/anthropic",
+    "needs_key": true,
+    "key_env": "ANTHROPIC_AUTH_TOKEN",
+    "default_model": "qwen3.7-max",
+    "models": [
+      "qwen3.7-max",
+      "qwen3.6-flash",
+      "qwen3-coder-flash"
+    ],
+    "extra_env": {
+      "ANTHROPIC_API_KEY": "",
+      "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
+    },
+    "tips": "端点以 /apps/anthropic 结尾、不要带 /v1；Coding Plan 用 coding.dashscope.aliyuncs.com，专属域为 {WorkspaceId}.<region>.maas.aliyuncs.com；模型名手动填（无 /v1/models）。",
+    "signup_url": "https://bailian.console.aliyun.com/"
+  },
+  "agy": {
+    "id": "agy",
+    "name": "Google Antigravity（agy / Gemini）",
+    "kind": "agy",
+    "images": false,
+    "images_note": "未验证：agy 额度恢复后再实测，当前面板暂不支持",
+    "base_url": null,
+    "needs_key": false,
+    "key_env": null,
+    "default_model": null,
+    "models": [],
+    "quota_by_model": true,
+    "model_families": {"gemini": ["gemini-"], "claude": ["claude-"]},
+    "extra_env": {},
+    "tips": "用 Google 账号登录 agy；额度按 5 小时窗口刷新，用完可把任务转交给其它会话。"
+  },
+  "codex": {
+    "id": "codex",
+    "name": "OpenAI GPT（Codex 登录）",
+    "kind": "codex",
+    "images": true,
+    "base_url": null,
+    "needs_key": false,
+    "key_env": null,
+    "default_model": "gpt-6.3-astra",
+    "models": [
+      "gpt-6.3-astra",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
+      "gpt-6.1-sol",
+      "gpt-6-astra",
+      "gpt-6-sol",
+      "gpt-6-luna",
+      "gpt-5.6-luna"
+    ],
+    "extra_env": {},
+    "tips": "用 ChatGPT 账号登录：先在终端运行一次 codex login；这里不用填接口地址和密钥。"
+  },
+  "slash_commands": {
+    "claude-shell": [
+      {
+        "cmd": "/compact",
+        "desc": "总结对话腾出上下文",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/model",
+        "desc": "切换模型",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/context",
+        "desc": "查看上下文用量",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/usage",
+        "desc": "查看用量与额度",
+        "danger": null,
+        "alias": [
+          "/cost",
+          "/stats"
+        ]
+      },
+      {
+        "cmd": "/resume",
+        "desc": "恢复历史对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/init",
+        "desc": "生成项目说明文件",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/memory",
+        "desc": "编辑记忆文件",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/review",
+        "desc": "代码审查",
+        "danger": null,
+        "alias": [
+          "/code-review"
+        ]
+      },
+      {
+        "cmd": "/security-review",
+        "desc": "安全审查",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/agents",
+        "desc": "管理子代理",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/mcp",
+        "desc": "管理 MCP 服务",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/permissions",
+        "desc": "管理权限",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/help",
+        "desc": "帮助",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/status",
+        "desc": "状态",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/config",
+        "desc": "配置",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/doctor",
+        "desc": "诊断",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/diff",
+        "desc": "查看改动",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/plan",
+        "desc": "计划模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/rewind",
+        "desc": "回退对话",
+        "danger": null,
+        "alias": [
+          "/checkpoint",
+          "/undo"
+        ]
+      },
+      {
+        "cmd": "/rename",
+        "desc": "重命名对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/export",
+        "desc": "导出对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/copy",
+        "desc": "复制回复",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/branch",
+        "desc": "创建分支",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/fork",
+        "desc": "复制当前对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/btw",
+        "desc": "旁问",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/effort",
+        "desc": "调整推理强度",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/fast",
+        "desc": "快速模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/goal",
+        "desc": "长期目标模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/loop",
+        "desc": "循环任务",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/tasks",
+        "desc": "任务列表",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/hooks",
+        "desc": "管理 hooks",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/skills",
+        "desc": "查看技能",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/plugin",
+        "desc": "管理插件",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/ide",
+        "desc": "连接 IDE",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/add-dir",
+        "desc": "添加上下文目录",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/recap",
+        "desc": "总结当前对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/theme",
+        "desc": "主题",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/statusline",
+        "desc": "状态栏",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/terminal-setup",
+        "desc": "终端配置",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/feedback",
+        "desc": "反馈问题",
+        "danger": null,
+        "alias": [
+          "/bug"
+        ]
+      },
+      {
+        "cmd": "/login",
+        "desc": "登录账号",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/upgrade",
+        "desc": "升级套餐",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/usage-credits",
+        "desc": "查看用量额度",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/rate-limit-options",
+        "desc": "额度选项",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/schedule",
+        "desc": "定时任务",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/clear",
+        "desc": "清空对话开新会话",
+        "danger": "clear",
+        "alias": [
+          "/reset",
+          "/new"
+        ]
+      },
+      {
+        "cmd": "/exit",
+        "desc": "退出会话",
+        "danger": "exit",
+        "alias": [
+          "/quit"
+        ]
+      },
+      {
+        "cmd": "/logout",
+        "desc": "登出账号",
+        "danger": "logout",
+        "alias": []
+      }
+    ],
+    "codex": [
+      {
+        "cmd": "/model",
+        "desc": "切换模型和推理强度",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/fast",
+        "desc": "2 倍速，用量更高",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/presets",
+        "desc": "运行或保存预设",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/daybreak",
+        "desc": "查看网络安全扩展访问",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/ide",
+        "desc": "连接 IDE 上下文",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/permissions",
+        "desc": "权限设置",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/keymap",
+        "desc": "重映射快捷键",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/vim",
+        "desc": "切换 Vim 模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/experimental",
+        "desc": "开关实验功能",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/approve",
+        "desc": "批准一次自动审查拒绝",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/memories",
+        "desc": "配置记忆",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/skills",
+        "desc": "使用技能",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/import",
+        "desc": "从 Claude Code 导入",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/hooks",
+        "desc": "管理生命周期 hooks",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/review",
+        "desc": "审查改动",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/rename",
+        "desc": "重命名线程",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/new",
+        "desc": "开新对话",
+        "danger": "clear",
+        "alias": []
+      },
+      {
+        "cmd": "/archive",
+        "desc": "归档会话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/delete",
+        "desc": "永久删除会话",
+        "danger": "clear",
+        "alias": []
+      },
+      {
+        "cmd": "/resume",
+        "desc": "恢复历史对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/fork",
+        "desc": "复制当前对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/worktree",
+        "desc": "在新 worktree 开始",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/app",
+        "desc": "在桌面端继续",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/init",
+        "desc": "生成 AGENTS.md 说明",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/compact",
+        "desc": "总结对话省上下文",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/config",
+        "desc": "配置 Codex",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/recap",
+        "desc": "总结当前对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/plan",
+        "desc": "计划模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/voice",
+        "desc": "语音输入",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/goal",
+        "desc": "长期目标模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/persistent",
+        "desc": "持久模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/agents",
+        "desc": "代理中心",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/side",
+        "desc": "旁问",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/copy",
+        "desc": "复制回复",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/export",
+        "desc": "导出 Markdown",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/raw",
+        "desc": "原始回滚模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/tui",
+        "desc": "选择 TUI 模式",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/diff",
+        "desc": "查看 git diff",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/mention",
+        "desc": "提及文件",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/status",
+        "desc": "查看会话配置",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/daemon",
+        "desc": "管理后台服务",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/rc",
+        "desc": "管理远程控制",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/warnings",
+        "desc": "查看警告",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/cd",
+        "desc": "切换工作目录",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/pwd",
+        "desc": "显示当前目录",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/usage",
+        "desc": "查看账户用量或重置",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/title",
+        "desc": "配置终端标题",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/statusline",
+        "desc": "配置状态栏",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/theme",
+        "desc": "切换语法高亮主题",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/pets",
+        "desc": "显示或隐藏终端宠物",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/mcp",
+        "desc": "查看 MCP 工具（verbose/login）",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/plugins",
+        "desc": "浏览插件",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/logout",
+        "desc": "登出 Codex",
+        "danger": "logout",
+        "alias": []
+      },
+      {
+        "cmd": "/exit",
+        "desc": "退出 Codex",
+        "danger": "exit",
+        "alias": []
+      },
+      {
+        "cmd": "/feedback",
+        "desc": "发送日志或保存 ZIP",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/ps",
+        "desc": "列出后台终端",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/stop",
+        "desc": "停止所有后台终端",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/clear",
+        "desc": "清空终端并开新对话",
+        "danger": "clear",
+        "alias": []
+      },
+      {
+        "cmd": "/subagents",
+        "desc": "切换本会话的子代理",
+        "danger": null,
+        "alias": []
+      }
+    ],
+    "agy": [
+      {
+        "cmd": "/title",
+        "desc": "切换窗口标题",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/usage",
+        "desc": "查看模型额度",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/voice",
+        "desc": "语音对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/agy-customizations",
+        "desc": "Antigravity 定制指南",
+        "danger": null,
+        "alias": [],
+        "tag": "技能"
+      },
+      {
+        "cmd": "/antigravity-guide",
+        "desc": "Antigravity 使用指南",
+        "danger": null,
+        "alias": [],
+        "tag": "技能"
+      },
+      {
+        "cmd": "/add-dir",
+        "desc": "添加工作目录",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/agents",
+        "desc": "列出自定义代理",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/artifact",
+        "desc": "查看评审产物",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/btw",
+        "desc": "旁问不打断任务",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/changelog",
+        "desc": "查看版本记录",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/clear",
+        "desc": "清空对话开新会话",
+        "danger": "clear",
+        "alias": []
+      },
+      {
+        "cmd": "/config",
+        "desc": "打开设置面板",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/context",
+        "desc": "查看上下文用量",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/copy",
+        "desc": "复制上一条回复",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/credits",
+        "desc": "查看剩余额度和购买",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/detach",
+        "desc": "从共享服务分离",
+        "danger": "detach",
+        "alias": []
+      },
+      {
+        "cmd": "/diff",
+        "desc": "查看未提交改动",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/effort",
+        "desc": "设置推理强度",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/automation",
+        "desc": "设计自动化任务",
+        "danger": null,
+        "alias": [],
+        "tag": "技能"
+      },
+      {
+        "cmd": "/exit",
+        "desc": "退出 CLI",
+        "danger": "exit",
+        "alias": [
+          "/quit"
+        ]
+      },
+      {
+        "cmd": "/feedback",
+        "desc": "提交反馈",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/fork",
+        "desc": "从当前对话创建分支",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/help",
+        "desc": "帮助和快捷键",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/hooks",
+        "desc": "管理 hooks",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/keybindings",
+        "desc": "设置快捷键",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/logout",
+        "desc": "登出",
+        "danger": "logout",
+        "alias": []
+      },
+      {
+        "cmd": "/mcp",
+        "desc": "管理 MCP 服务",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/model",
+        "desc": "切换模型或单次运行",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/open",
+        "desc": "打开文件",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/document_deliverables",
+        "desc": "生成文档/表格/幻灯片",
+        "danger": null,
+        "alias": [],
+        "tag": "技能"
+      },
+      {
+        "cmd": "/permissions",
+        "desc": "管理工具权限",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/projects",
+        "desc": "创建和编辑项目",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/record",
+        "desc": "麦克风输入",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/remote-control",
+        "desc": "开启远程控制",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/rename",
+        "desc": "重命名当前对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/resume",
+        "desc": "恢复历史对话",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/rewind",
+        "desc": "回退到上一条消息",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/skills",
+        "desc": "列出技能",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/statusline",
+        "desc": "切换状态栏",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/tasks",
+        "desc": "查看后台任务",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/migrate-agent-settings",
+        "desc": "迁移其它工具的代理设置",
+        "danger": null,
+        "alias": [],
+        "tag": "技能"
+      },
+      {
+        "cmd": "/theme",
+        "desc": "选择主题",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/thinking",
+        "desc": "显示完整思考",
+        "danger": null,
+        "alias": []
+      },
+      {
+        "cmd": "/migrate-workflows",
+        "desc": "迁移旧工作流",
+        "danger": null,
+        "alias": [],
+        "tag": "技能"
+      },
+      {
+        "cmd": "/run-workflow",
+        "desc": "运行动态工作流",
+        "danger": null,
+        "alias": [],
+        "tag": "技能"
+      }
+    ]
+  },
+  "verified": {
+    "claude": "Claude Code 2.1.352 官方文档 2026-12-18",
+    "codex": "codex-cli 0.179.0 真实菜单 2026-12-18",
+    "agy": "Antigravity CLI 1.6.0 真实菜单 2026-12-18"
+  },
+  "kind_images": {
+    "codex": true
+  }
+}

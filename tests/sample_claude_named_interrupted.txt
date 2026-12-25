@@ -1,0 +1,15 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 · Claude API
+ ▝▝   ▝▝   ~/work/demo
+
+
+❯ Run this exact bash command with the Bash tool: touch probe.txt
+
+⏺ Bash(touch probe.txt)
+  ⎿  Interrupted · What should Claude do instead?
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────── boss ─
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+        tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking

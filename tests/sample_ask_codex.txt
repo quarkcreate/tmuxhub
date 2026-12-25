@@ -1,0 +1,25 @@
+    + Show details
+    ▸ 6 tool calls · Running hub send boss "#22 已完成，自动通知锁写入失败，补报
+
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Hub 已记录 #22 完成，但沙箱阻止写入通知锁。允许通过 hub send
+  补发完成通知给 boss 吗？
+
+  $ hub send boss "#22 已完成，自动通知锁写入失败，补报。报告 /Users/demo/md
+  testdat/work/R2-codex.md。建议修完 P0/P1
+  后发布，优先修导出丢内容、冲突检测和退出漏检。Node 10/10、tsc
+  通过，未改仓库。"
+
+
+  1. Yes, proceed (y)
+› 2. Yes, and don't ask again for commands that start with `hub send boss '#22
+     已完成，自动通知锁写入失败，补报。报告 /Users/demo/app testdata1/work/R2-
+     codex.md。建议修完 P0/P1 后发布，优先修导出丢内容、冲突检测和退出漏检。Node
+     10/10、tsc 通过，未改仓库。'` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

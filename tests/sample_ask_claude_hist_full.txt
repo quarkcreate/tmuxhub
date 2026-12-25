@@ -1,0 +1,43 @@
+⏺ Bash(mkdir -p out && \
+      touch out/step-1.txt && \…)
+  ⎿  Waiting…
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Create out/ directory and 24 empty step files
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ mkdir -p out && \
+ │ touch out/step-1.txt && \
+ │ touch out/step-2.txt && \
+ │ touch out/step-3.txt && \
+ │ touch out/step-4.txt && \
+ │ touch out/step-5.txt && \
+ │ touch out/step-6.txt && \
+ │ touch out/step-7.txt && \
+ │ touch out/step-8.txt && \
+ │ touch out/step-9.txt && \
+ │ touch out/step-10.txt && \
+ │ touch out/step-11.txt && \
+ │ touch out/step-12.txt && \
+ │ touch out/step-13.txt && \
+ │ touch out/step-14.txt && \
+ │ touch out/step-15.txt && \
+ │ touch out/step-16.txt && \
+ │ touch out/step-17.txt && \
+ │ touch out/step-18.txt && \
+ │ touch out/step-19.txt && \
+ │ touch out/step-20.txt && \
+ │ touch out/step-21.txt && \
+ │ touch out/step-22.txt && \
+ │ touch out/step-23.txt && \
+ │ touch out/step-24.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for mkdir -p out, touch out/step-1.txt, touch
+      out/step-2.txt, touch out/step-3.txt, and touch out/step-4.txt commands
+      in /work/demo
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+ ↑ 15 more lines
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

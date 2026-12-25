@@ -1,0 +1,17 @@
+ │ touch out/step-9.txt && \
+ │ touch out/step-10.txt && \
+ │ touch out/step-11.txt && \
+ │ touch out/step-12.txt && \
+ │ touch out/step-13.txt && \
+ │ touch out/step-14.txt && \
+ │ touch out/step-15.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for mkdir -p out, touch out/step-1.txt, touch out/step-2.txt, touch
+      out/step-3.txt, and touch out/step-4.txt commands in /Users/demo/work
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+ ↑ 14 more lines
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

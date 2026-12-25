@@ -1,0 +1,10 @@
+# Sample DeepSeek/Ollama screen (made-up content).
+
+· Newspapering… (7m 47s · ↓ 47.6k tokens · thinking)
+  ⎿ Tip: Use /btw to ask a side question without interrupting Claude
+
+───────────────────────────────────────────────────────────────────── deepseek ─
+❯
+────────────────────────────────────────────────────────────────────────────────
+  Ollama $05.00/$100 (5%, resets 01/01) | 7d 10000req 1000.0M↑ 1.0M↓ | deepseek
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

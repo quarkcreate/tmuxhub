@@ -1,0 +1,26 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 · Claude API
+ ▝▝   ▝▝   ~/work/demo
+
+
+❯ Run this exact bash command with the Bash tool: touch probe.txt
+
+⏺ Bash(touch probe.txt)
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Use the AskUserQuestion tool now to ask me two questions: which fruit (apple or pear, with a markdown
+  preview for each option) and which color (red or blue).
+  ⎿  Invalid tool parameters
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Fruit   Color   Submit
+
+  Which fruit do you want?
+  ❯ 1. Apple
+       A crisp, round fruit with a sweet-tart flavor. Best eaten fresh or sliced.
+    2. Pear
+       A soft, bell-shaped fruit with juicy, grainy flesh. Ripens well off the tree.
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+─────────────────────────────────────────────────────────────────────────────────────────────────────── boss ─

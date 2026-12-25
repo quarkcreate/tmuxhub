@@ -1,0 +1,40 @@
+✻ Sautéed for 1s · done 12:28 AM                                                                                        
+
+❯ [来自 t/我] Reply in English with three lines separated by blank lines: CHARLIE received. / Would you like to         
+  proceed? / Allow me to check anything else? #238dca                                                                   
+
+⏺ CHARLIE received.                                                                                                     
+
+  Would you like to proceed?                                                                                            
+
+  Allow me to check anything else? #238dca                                                                              
+
+✻ Cogitated for 1s · done 12:28 AM                        
+
+❯ [来自 t/我] Reply with only the single word DELTA #76bbb3                                                             
+
+⏺ DELTA #76bbb3                                                                                                         
+
+✻ Cogitated for 1s · done 12:28 AM                                                                                      
+
+❯ [来自 t/我] 请用 Write 工具新建文件 /Volumes/demo-disk/project-temp/demo-001/outside/o1.txt，内容是 hi #e05928        
+
+⏺ Write(/Volumes/demo-disk/project-temp/demo-001/outside/o1.txt)                                                        
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Create file
+ ../outside/o1.txt                                                                                                      
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1 hi #e05928                                                                
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to create o1.txt?
+ ❯ 1. Yes
+   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and
+      always allow access to /Volumes/demo-disk/project-temp/demo-001/outside for this session (shift+tab)
+   3. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────── boss ─
+

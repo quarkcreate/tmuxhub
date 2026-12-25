@@ -1,0 +1,56 @@
+name: linux tests
+
+# 只能手动触发：不随 push、tag 或 PR 自动跑。
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "只跑这几个测试（模块名，空格分开）；留空跑全部"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0          # 有的测试要看 git 历史/tag
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22        # 浏览器测试用到自带的 WebSocket
+      - name: Install tmux and zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tmux zsh
+      - name: Versions
+        run: |
+          python3 --version
+          tmux -V
+          node --version
+          google-chrome --version
+      - name: Run all tests
+        if: ${{ inputs.only == '' }}
+        run: sh run_tests.sh
+      - name: Run selected tests
+        if: ${{ inputs.only != '' }}
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          cd tests && python3 -m unittest -v $ONLY
+      # ---- 安装冒烟测试（归 1.2.1）：单元测试失败也照跑 ----
+      - name: Install keyring tools for the smoke test
+        if: ${{ !cancelled() }}
+        run: sudo apt-get install -y --no-install-recommends gnome-keyring libsecret-tools dbus
+      - name: Start the user service manager (throwaway runner only)
+        if: ${{ !cancelled() }}
+        run: |
+          sudo loginctl enable-linger "$(id -un)" || true
+          sleep 2
+          if [ -d "/run/user/$(id -u)" ]; then echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"; fi
+      - name: Linux install smoke test
+        if: ${{ !cancelled() }}
+        run: sh tests/ci/linux_smoke.sh

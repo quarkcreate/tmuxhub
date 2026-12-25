@@ -1,0 +1,31 @@
+# Sample Claude screen (made-up content).
+
+  我在等同事修四个问题：导出按钮、设置页面、列表的排序方式、重新加载后的显示内容。改好我看一遍提交，再请另一位验证。
+
+✻ Brewed for 1s · done 0:41
+
+❯ [来自 看门狗] [看门狗] 待验收：#11、#12、#13。请验收/解阻/派活，验收结论写进任务备注（验收通过 / 返工：原因）。
+  #abc123
+
+⏺ Bash(hub task show ...)
+  ⎿  Shell cwd was reset to /Users/alice/demo-app
+
+⏺ Bash(cd /Volumes/demo-disk/project-temp/wt-demo && python3 ...)
+  ⎿  pm idle
+
+⏺ Bash(mkdir -p /Volumes/demo-disk/project-temp/screens-demo ...)
+  ⎿  Running…
+
+✳ Cultivating… (16s · ↓ 1.5k tokens · thought for 4s)
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── pm ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5h: 10% (resets 01:00) | 7d: 30% (resets 四 12:00) | Sonnet 5.5 | demo-app | ctx 54%
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+                                                                                ✔ Update installed · /restart to apply
+
+⏺ Update(/Volumes/demo-disk/project-temp/wt-demo2/tests/brows…/accept_switch.js)
+  ⎿ Added 1 line, removed 1 line
+
+· Newspapering… (7m 47s · ↓ 47.6k tokens · thinking)

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 模板：__LOCAL_BIN__ = $HOME/.local/bin（安装时替换）；安装时把 __HUB_HOME__ 替换为安装目录（如 /Users/you/tmuxhub），
+     __PYTHON__ 替换为 python3 路径，写入 ~/Library/LaunchAgents/local.tmuxhub.plist -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.__SVC__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string><string>-c</string>
+    <string>sleep 20; if [ "${HUB_NO_AUTOUP:-0}" = "1" ]; then exit 0; fi; __HUB_HOME__/hub up</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TMUXHUB_ROOT</key><string>__HUB_HOME__</string>
+    <key>AGENTHUB_ROOT</key><string>__HUB_HOME__</string>
+    <key>HUB_NO_AUTOUP</key><string>__NO_AUTOUP__</string>
+    <key>PATH</key><string>__LOCAL_BIN__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>LANG</key><string>zh_CN.UTF-8</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>__HUB_HOME__/log/launchd.log</string>
+  <key>StandardErrorPath</key><string>__HUB_HOME__/log/launchd.log</string>
+</dict>
+</plist>

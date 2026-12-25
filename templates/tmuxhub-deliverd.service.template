@@ -1,0 +1,17 @@
+[Unit]
+Description=tmuxhub 投递器
+
+[Service]
+Type=simple
+KillMode=process
+Restart=on-failure
+RestartSec=2
+Environment=TMUXHUB_ROOT=__HUB_HOME__
+Environment=AGENTHUB_ROOT=__HUB_HOME__
+Environment=PATH=__CAPTURE_PATH__
+Environment=SHELL=__CAPTURE_SHELL__
+Environment=LANG=C.UTF-8
+ExecStart=__PYTHON__ __HUB_BIN__ deliverd --all
+
+[Install]
+WantedBy=default.target

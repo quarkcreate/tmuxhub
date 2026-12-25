@@ -1,0 +1,85 @@
+name: one-command install test
+
+# 只在手动触发或打版本 tag 时跑，不随每次 push 跑。
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0          # 需要 git 历史/tag
+      - name: Install
+        run: ./bootstrap.sh --yes
+      - name: Install Claude Code CLI for doctor check
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+      - name: Verify hub and panel
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 不手动 export PATH：bootstrap 应已写好 ~/.zprofile，登录 shell 能找到 hub
+          HUB=$(zsh -lc 'command -v hub' 2>/dev/null | tail -n1)
+          test -n "$HUB"
+          "$HUB" version
+          PORT=$(cat "$HOME/tmuxhub/.ui_port")
+          # launchd 在 CI 可能不启动面板；给它一点时间，必要时手动起 hub ui
+          for i in $(seq 1 30); do [ -f "$HOME/tmuxhub/.ui_token" ] && break; sleep 1; done
+          if [ ! -f "$HOME/tmuxhub/.ui_token" ]; then
+            (cd "$HOME/tmuxhub" && TMUXHUB_ROOT="$HOME/tmuxhub" ./hub ui >/tmp/hub-ui.log 2>&1 &)
+            for i in $(seq 1 30); do [ -f "$HOME/tmuxhub/.ui_token" ] && break; sleep 1; done
+          fi
+          TOKEN=$(cat "$HOME/tmuxhub/.ui_token")
+          # 只打印 HTTP 状态，不打印 token
+          code=000
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+              -H "X-UI-Token: $TOKEN" "http://127.0.0.1:$PORT/api/state" || true)
+            [ "$code" = "200" ] && break
+            sleep 1
+          done
+          echo "panel /api/state HTTP $code"
+          [ "$code" = "200" ]
+          home_code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)
+          echo "panel / HTTP $home_code"
+          [ "$home_code" = "200" ]
+          zsh -lc 'hub doctor'
+      - name: Idempotent second run
+        shell: bash
+        run: |
+          set -euo pipefail
+          HUB=$(zsh -lc 'command -v hub' 2>/dev/null | tail -n1)
+          test -n "$HUB"
+          before=$("$HUB" version)
+          before_profile="$HOME/Library/Application Support/iTerm2/DynamicProfiles/tmuxhub.json"
+          if [ -f "$before_profile" ]; then cp "$before_profile" /tmp/tmuxhub-profile-before.json; fi
+          ./bootstrap.sh --yes
+          after=$("$HUB" version)
+          [ "$before" = "$after" ]
+          if [ -f "$before_profile" ]; then cmp /tmp/tmuxhub-profile-before.json "$before_profile"; fi
+          echo "second run OK ($after)"
+      - name: Uninstall and check clean
+        shell: bash
+        run: |
+          set -euo pipefail
+          for n in local.tmuxhub local.tmuxhub-ui local.tmuxhub-deliverd; do
+            launchctl unload "$HOME/Library/LaunchAgents/$n.plist" 2>/dev/null || true
+            rm -f "$HOME/Library/LaunchAgents/$n.plist"
+          done
+          if [ -L "$HOME/.local/bin/hub" ]; then
+            [ "$(readlink "$HOME/.local/bin/hub")" = "$HOME/tmuxhub/hub" ] && rm -f "$HOME/.local/bin/hub"
+          fi
+          test ! -e "$HOME/Library/LaunchAgents/local.tmuxhub.plist"
+          test ! -e "$HOME/Library/LaunchAgents/local.tmuxhub-ui.plist"
+          test ! -e "$HOME/Library/LaunchAgents/local.tmuxhub-deliverd.plist"
+          test ! -e "$HOME/.local/bin/hub"
+          echo "uninstall clean"

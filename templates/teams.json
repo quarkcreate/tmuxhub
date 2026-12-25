@@ -1,0 +1,40 @@
+[
+  {
+    "id": "coding",
+    "name": "写代码小组",
+    "desc": "一个总调度 + 写代码 + 交叉审查，适合改代码、做功能。",
+    "members": [
+      {"name": "boss", "provider": "claude", "model": "opus", "role": "总调度：拆任务、派活、验收", "boss": true, "cwd": "~/hub-projects"},
+      {"name": "coder", "provider": "deepseek", "model": "deepseek-chat", "role": "写代码、改 bug", "cwd": "~/hub-projects"},
+      {"name": "reviewer", "provider": "kimi", "model": "kimi-k2-0905-preview", "role": "交叉审查、找问题", "cwd": "~/hub-projects"}
+    ]
+  },
+  {
+    "id": "research",
+    "name": "调研小组",
+    "desc": "总调度 + 资料检索 + 分析整理，适合做调研报告。",
+    "members": [
+      {"name": "boss", "provider": "claude", "model": "opus", "role": "总调度：拆任务、派活、验收", "boss": true, "cwd": "~/hub-projects"},
+      {"name": "researcher", "provider": "glm", "model": "glm-4.6", "role": "资料检索、查证", "cwd": "~/hub-projects"},
+      {"name": "analyst", "provider": "qwen", "model": "qwen3.7-max", "role": "分析、写报告初稿", "cwd": "~/hub-projects"}
+    ]
+  },
+  {
+    "id": "zero-key",
+    "name": "零 key 快速开始",
+    "desc": "全部用官方登录/本地 ollama，不需要填任何 API Key。",
+    "members": [
+      {"name": "boss", "provider": "claude", "model": "opus", "role": "总调度：拆任务、派活、验收", "boss": true, "cwd": "~/hub-projects"},
+      {"name": "coder", "provider": "ollama", "model": null, "role": "写代码、改 bug", "cwd": "~/hub-projects"},
+      {"name": "helper", "provider": "claude", "model": "sonnet", "role": "查资料、写初稿", "cwd": "~/hub-projects"}
+    ]
+  },
+  {
+    "id": "solo",
+    "name": "只要一个助手",
+    "desc": "一个会话干所有事，最省事。",
+    "members": [
+      {"name": "assistant", "provider": "claude", "model": "opus", "role": "全能助手", "boss": true, "cwd": "~/hub-projects"}
+    ]
+  }
+]

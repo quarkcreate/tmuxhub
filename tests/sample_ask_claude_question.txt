@@ -1,0 +1,19 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 · Claude API
+ ▝▝   ▝▝   ~/work/demo
+
+
+❯ Use the AskUserQuestion tool: ask me which fruit, options apple or pear.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Fruit
+
+  Which fruit do you want?
+  ❯ 1. Apple
+       Choose apple.
+    2. Pear
+       Choose pear.
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
+─────────────────────────────────────────────────────────────────────────────────────────────────────── boss ─

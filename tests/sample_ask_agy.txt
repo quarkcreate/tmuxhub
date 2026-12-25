@@ -1,0 +1,12 @@
+● Bash(npm run build)
+
+Requesting permission for: npm run build
+
+Do you want to proceed?
+> 1. Yes, allow once
+  2. Yes, and always allow 'npm run build' in this conversation
+  3. Yes, and always allow for commands that start with 'npm run'
+     (Persist to settings.json)
+  4. No, deny permission
+
+  enter confirm  esc dismiss

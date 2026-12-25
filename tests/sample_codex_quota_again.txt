@@ -1,0 +1,11 @@
+› [来自 系统] 额度已恢复，请继续任务 #12 #abc123
+
+
+■ You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/
+usage to purchase more credits or try again at 10:39 PM.
+                                                                                 ⚠ weekly limit: only 5% left · /status
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6-Luna medium · ~/work/demo · 阅读 HUB.md
+  ← for agents · ? for shortcuts                                                              ⚠ 9 warnings · f2 to view
