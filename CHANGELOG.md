@@ -1,5 +1,16 @@
 # 更新记录 / Changelog
 
+## 1.4.1（2026-12-25）
+- **点会话里的文件路径，弹出小菜单**：打开文件、在访达中显示、拷贝路径（Linux 和 Windows 上是“在文件管理器中显示”）。以前点一下就直接在访达显示。
+- **“打开文件”只对普通文档开放**：PDF、图片、音视频、文本、表格、Word、Excel、PowerPoint、Pages、Numbers。脚本、程序、网页、旧版和带宏的 Office 文件，以及指向它们的替身，只能显示和拷贝路径。
+- **额度恢复后，排队的消息会送出去**：会话因额度停下后，状态可能一直停在“额度用完”，消息送不到。现在过了恢复时间、屏幕空闲，就会恢复并送出；不知道恢复时间的，隔几分钟看一次。
+
+**English**
+
+- **Clicking a file path in a conversation opens a small menu**: Open file, Show in Finder, Copy path (Show in file manager on Linux and Windows). Before, a click went straight to Finder.
+- **Open file is only for ordinary documents**: PDF, images, audio, video, text, tables, Word, Excel, PowerPoint, Pages and Numbers. Scripts, programs, web pages, old or macro-enabled Office files, and links that point to them can only be shown or have their path copied.
+- **Queued messages go out once usage recovers**: after a session stopped at its usage limit, it could stay marked as out of usage and never receive messages. It now returns to idle and gets them once the reset time has passed and its screen is idle. If the reset time is unknown, the screen is checked every few minutes.
+
 ## 1.4.0（2026-12-25）
 - **面板、命令行和安装脚本有英文了**：面板第一次跟着浏览器的语言，可以在设置里换；命令行用 `hub config set lang en` / `zh` / `auto`。
 - **老安装升级后仍是中文**，想换自己改；新安装按系统语言选。

@@ -136,6 +136,8 @@ ASK_ACTIVE_HINT = re.compile(
     r"[^\"“‘>│⎿]{0,100}\?\s*\[(?:y/n|yes/no)\]\s*:?$)", re.I)
 EXIT = re.compile(r"^\[hub\] \S+ 已退出", re.M)
 BUSY_STALE = float(os.environ.get("HUB_STATE_BUSY_STALE", "600"))  # busy 状态文件多少秒没更新就视为过期
+QUOTA_RETRY = 300  # 因额度停下、又不知道恢复时间：多少秒后看屏幕，空闲就恢复
+QUOTA_RETRY_BLOCKED = 1800  # 同上，但额度报错还是屏幕上最后一条内容
 RECHECK_SECONDS = float(os.environ.get("HUB_STATE_RECHECK_SECONDS", "10"))  # ask/busy 多久后复核屏幕
 
 LABELS = {"busy": _t("忙"), "idle": _t("空闲"), "ask": _t("等你确认"), "quota": _t("额度用完"),
@@ -1030,6 +1032,36 @@ def just_interrupted(text):
     return bool(above and re.match(r"^\s*⎿\s+Interrupted\b", above[-1]))
 
 
+_QUOTA_MOD = None
+
+
+def _hubquota():
+    """按本文件所在目录加载，不靠 sys.path（和 hub、ui.py 加载模块的办法一致）。"""
+    global _QUOTA_MOD
+    if _QUOTA_MOD is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("hubquota", Path(__file__).resolve().parent / "hubquota.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _QUOTA_MOD = mod
+    return _QUOTA_MOD
+
+
+def _quota_stop_over(name, kind, text, state_dir, since, now):
+    """因额度停下（since）的会话现在能不能收消息：屏幕必须是空闲输入框，而且到了该试的时候。"""
+    if not idle_evidence(text):
+        return False
+    hubquota = _hubquota()
+    try:
+        reset_at = float(hubquota.quota_info(state_dir, name, now).get("reset_at") or 0)
+    except (TypeError, ValueError):
+        reset_at = 0
+    if reset_at > since:  # 早于这次停下的是上一回的记录，不能用
+        return now >= reset_at + hubquota.RESUME_GRACE_SEC
+    # 不知道何时恢复：报错还是最后一条内容就多等一会，免得把消息送进仍被限额的会话
+    return now - since >= (QUOTA_RETRY_BLOCKED if hubquota.blocked_now(kind, text) else QUOTA_RETRY)
+
+
 def detect(name, kind, alive, running, capture, quota_fn, state_dir, now=None):
     """返回 (state, label, source)。state ∈ busy/idle/ask/quota/off。
     capture(history:int)->屏幕文本；running=窗口里 CLI 是否在跑。"""
@@ -1056,9 +1088,12 @@ def detect(name, kind, alive, running, capture, quota_fn, state_dir, now=None):
             low = detail.lower()
             # 只有 turn 因额度/限流失败（StopFailure -> off + error=rate_limit）才算额度用完；
             # quota_auto_resume_fired 是“恢复运行”的 busy 通知，不能误判为额度用完
-            if st == "off" and ("rate_limit" in low or "quota" in low):
-                return "quota", LABELS["quota"], "hook"
             age = now - float(data.get("since") or 0)
+            if st == "off" and ("rate_limit" in low or "quota" in low):
+                # 停下后不会再有 hook 事件；额度恢复了还当“用完”，排队消息就永远送不出去
+                if _quota_stop_over(name, kind, login_text, state_dir, now - age, now):
+                    return "idle", LABELS["idle"], "hook+screen"
+                return "quota", LABELS["quota"], "hook"
             if st == "ask" and running_without_dialog(login_text):
                 return "busy", LABELS["busy"], "hook+screen"  # 框已经按掉，命令还在跑
             if st in ("busy", "ask") and age > RECHECK_SECONDS:

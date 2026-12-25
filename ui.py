@@ -1124,35 +1124,131 @@ def _safe_cwd(p):
     return p
 
 
-def reveal_path(path, name):
-    """在访达中显示一个已存在路径；只允许家目录/Volumes 下非敏感位置。"""
+def _resolve_link(path, name):
+    """会话里点到的路径 → (绝对路径, 解析软链后的真实路径, 出错文字)。"""
     if not isinstance(path, str) or not path.strip():
-        return _t("缺少路径")
+        return None, None, _t("缺少路径")
     if "\0" in path or len(path) > 4096:
-        return _t("路径无效")
+        return None, None, _t("路径无效")
     reg = load(_home() / "agents.json", {"agents": {}})
     a = reg["agents"].get(name or "")
     if not a:
-        return _t("没有会话 {}", name)
+        return None, None, _t("没有会话 {}", name)
     cwd = str(a.get("cwd") or "")
     if not cwd:
-        return _t("这个会话没有登记工作目录，无法解析相对路径")
+        return None, None, _t("这个会话没有登记工作目录，无法解析相对路径")
     p = Path(os.path.expanduser(path))
     if not p.is_absolute():
         p = Path(os.path.expanduser(cwd)) / p
     try:
         rp = p.resolve(strict=True)
-    except (OSError, RuntimeError):
-        return _t("文件不存在或已移动")
+    except (OSError, RuntimeError, ValueError):
+        return p, None, _t("文件不存在或已移动")
+    return p, rp, ""
+
+
+def _path_allowed(rp):
+    """显示和打开共用：只允许家目录/Volumes 下非敏感位置。"""
     check = rp if rp.is_dir() else rp.parent
-    if (_sensitive(rp) or _safe_cwd(check) is None
-            or not (_under_ci(check, Path.home()) or _under_ci(check, Path("/Volumes")))
-            or _under_ci(rp, _home() / "state")
-            or (MULTI and _under_ci(rp, projects.ROOT / "state"))):
+    return not (_sensitive(rp) or _safe_cwd(check) is None
+                or not (_under_ci(check, Path.home()) or _under_ci(check, Path("/Volumes")))
+                or _under_ci(rp, _home() / "state")
+                or (MULTI and _under_ci(rp, projects.ROOT / "state")))
+
+
+def reveal_path(path, name):
+    """在访达中显示一个已存在路径；只允许家目录/Volumes 下非敏感位置。"""
+    _, rp, err = _resolve_link(path, name)
+    if err:
+        return err
+    if not _path_allowed(rp):
         return _platform_text(_t("这个路径不允许在访达中显示"), _t("这个路径不允许在文件管理器中显示"))
     if not hubplat.reveal_path(rp):
         return _platform_text(_t("打开访达失败"), _t("打开文件管理器失败"))
     return _platform_text(_t("已在访达显示"), _t("已在文件管理器显示"))
+
+
+# 能从面板“打开”的只有这些扩展名（名单之外一律不行）。不放：svg 和网页（能带脚本）、旧版和带宏的 Office、代码。
+OPEN_EXTS = frozenset("""
+pdf png jpg jpeg gif webp bmp tif tiff heic heif
+mp3 m4a wav aac flac aif aiff ogg opus mp4 m4v mov avi mkv webm
+txt md markdown csv tsv json log
+docx xlsx pptx pages numbers
+""".split())
+_IWORK_EXTS = (".pages", ".numbers")  # Mac 上可能是一个文件夹（.key 显示的规则就不许，这里也不列）
+
+
+def _other_project_state(rp):
+    """任何项目的 state 目录都不打开（显示的规则只管当前项目的，不改它）。"""
+    if not MULTI:
+        return False
+    base = projects.ROOT / "projects"
+    if not _under_ci(rp, base):
+        return False
+    return "state" in [x.casefold() for x in rp.parts[len(base.resolve().parts):]]
+
+
+def _openable(rp):
+    """rp 是解析过软链的真实路径。能打开返回它此刻的特征（用来发现被换掉），否则返回 None。"""
+    try:
+        st = os.lstat(rp)
+        ext = rp.suffix.lower()
+        if ext[1:] not in OPEN_EXTS or not _path_allowed(rp) or _other_project_state(rp):
+            return None
+        if stat.S_ISDIR(st.st_mode):
+            # 只认 iWork 的文件夹形式；带 Contents 的是程序包
+            if not (hubplat.is_mac() and ext in _IWORK_EXTS and not (rp / "Contents").exists()
+                    and not (rp / "Index.zip").is_symlink() and not (rp / "Index").is_symlink()
+                    and ((rp / "Index.zip").is_file() or (rp / "Index").is_dir())):
+                return None
+        elif not stat.S_ISREG(st.st_mode) or st.st_mode & 0o111:
+            return None
+        if hubplat.redirects_open(rp):
+            return None
+        if any(ord(c) < 32 or ord(c) == 127 for c in str(rp)):  # 换行这类控制字符：各系统的打开程序处理不一
+            return None
+        if hubplat.is_wsl() and "," in str(rp):  # explorer.exe 把逗号当参数分隔
+            return None
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
+
+
+def judge_path(path, name):
+    """查询和打开共用的唯一判断。"""
+    p, rp, err = _resolve_link(path, name)
+    out = {"error": err, "exists": rp is not None, "path": "", "real": rp, "reveal": False, "sig": None}
+    if rp is None:
+        if p is not None:  # 文件不在了：还能拷贝路径
+            out["path"] = os.path.abspath(str(p))
+        return out
+    out["reveal"] = _path_allowed(rp)
+    out["path"] = str(rp) if out["reveal"] else os.path.abspath(str(p))  # 不许显示的，不说软链指到哪
+    out["sig"] = _openable(rp)
+    return out
+
+
+def path_info(path, name):
+    """面板弹菜单前问：这个路径能显示哪几项。"""
+    j = judge_path(path, name)
+    return {"ok": not j["error"], "error": j["error"], "exists": j["exists"], "path": j["path"],
+            "can_reveal": j["reveal"], "can_open": j["sig"] is not None}
+
+
+def open_file(path, name):
+    """用系统默认应用打开。不信面板的结论，这里重新判断；交给系统之前再判断一次，变了就不开。"""
+    j = judge_path(path, name)
+    if j["error"]:
+        return j["error"]
+    refused = _platform_text(_t("这个文件不能从面板打开，可以在访达中显示"), _t("这个文件不能从面板打开，可以在文件管理器中显示"))
+    if j["sig"] is None:
+        return refused
+    again = judge_path(path, name)
+    if again["sig"] != j["sig"] or again["real"] != j["real"]:
+        return _t("文件刚刚变了，没有打开")
+    if not hubplat.open_path(again["real"]):
+        return _t("打开文件失败")
+    return _t("已打开文件")
 
 
 def _sensitive(p):
@@ -3047,6 +3143,8 @@ def _action_unlocked(d):
         return _platform_text(_t("已在 Finder 打开 {}", pth), _t("已在文件管理器打开 {}", pth))
     if act == "reveal_path":
         return reveal_path(d.get("path", ""), n)
+    if act == "open_file":
+        return open_file(d.get("path", ""), n)
     if act == "project_archive":
         target = str(d.get("name", ""))
         if not valid_name(target):
@@ -3063,12 +3161,12 @@ def _action_unlocked(d):
 # - project_archive：要锁的是被归档的那个项目，不是当前项目，在动作里自己拿锁；
 # - inbox_cancel/user_inbox_read/chief_hint_dismiss/config_set/quota-auto-resume/project_new：
 #   各自已有文件锁（inbox、user_inbox、config、quota、projects）；
-# - open_workdir/reveal_path：只读打开 Finder，不写项目状态。
+# - open_workdir/reveal_path/open_file：只读打开，不写项目状态。
 _PROJECT_ACTION_EXEMPT = {
     "send", "key", "approve", "deny",
     "inbox_cancel", "user_inbox_read", "chief_hint_dismiss", "config_set",
     "quota-auto-resume", "project_new", "project_archive",
-    "open_workdir", "reveal_path",
+    "open_workdir", "reveal_path", "open_file",
 }
 
 
@@ -3222,6 +3320,8 @@ class H(BaseHTTPRequestHandler):
                     self.reply(_dumps({"items": items, "verified": verified}))
                 elif u.path == "/api/task_diff":
                     self.reply(_dumps(task_diff((q.get("id") or [""])[0])))
+                elif u.path == "/api/path_info":
+                    self.reply(_dumps(path_info((q.get("path") or [""])[0], (q.get("name") or [""])[0])))
                 elif u.path == "/api/file":
                     self.reply(_dumps(read_file((q.get("path") or [""])[0], (q.get("as") or [None])[0],
                                                     (q.get("task") or [None])[0])))

@@ -149,6 +149,10 @@ const server = http.createServer((req, res) => {
                  projects: SIDEBAR_PROJECTS,
                  archived: [{name: "old", title: "归档项目", workdir: "", current: false}]});
   }
+  if (u.pathname === "/api/path_info") {
+    res.writeHead(200, {"Content-Type": "application/json"});
+    return res.end(JSON.stringify({ok: true, error: "", exists: true, path: u.searchParams.get("path"), can_reveal: true, can_open: false}));
+  }
   if (u.pathname === "/api/screen") {
     const project = q.get("project") || "hq", name = q.get("name") || "";
     const sc = SCREENS[`${project}:${name}`] || {delay: 10, text: "UNKNOWN SCREEN"};
@@ -489,7 +493,7 @@ async function main() {
     check(await evalJs(`document.getElementById("hqScreen").firstChild === window.__hqStable`),
       "首页内容没变时不重绘节点");
 
-    // 6) 路径链接：出现 → 点击发 reveal_path；有选区时点击不触发
+    // 6) 路径链接：出现 → 点击只弹菜单 → 选“显示”才发 reveal_path；有选区时点击不弹
     await evalJs(`location.hash = "#/p/p2"`);
     await waitText("screen", "P2-WORKER-MARKER", "路径测试回到 p2");
     SCREENS["p2:worker"].text += "\nfile /Users/q/demo.py";
@@ -499,9 +503,14 @@ async function main() {
     const beforeActs = (await (await fetch(`http://127.0.0.1:${server.address().port}/api/_acts`)).json()).length;
     await evalJs(`document.querySelector("#screen .plink").click()`);
     await sleep(250);
+    const onlyMenu = await (await fetch(`http://127.0.0.1:${server.address().port}/api/_acts`)).json();
+    check(await evalJs(`document.getElementById("pathMenu").style.display === "block"`)
+      && !onlyMenu.slice(beforeActs).some(a => a.act === "reveal_path"), "点击路径弹菜单，还不动作");
+    await evalJs(`document.getElementById("pathMenuReveal").click()`);
+    await sleep(250);
     const afterClick = await (await fetch(`http://127.0.0.1:${server.address().port}/api/_acts`)).json();
     check(afterClick.slice(beforeActs).some(a => a.act === "reveal_path" && a.path === "/Users/q/demo.py"),
-      "点击路径发 reveal_path", JSON.stringify(afterClick.slice(beforeActs)));
+      "菜单里选显示才发 reveal_path", JSON.stringify(afterClick.slice(beforeActs)));
     await evalJs(`(() => { const el = document.getElementById("screen");
       const r = document.createRange(); r.selectNodeContents(el);
       const s = getSelection(); s.removeAllRanges(); s.addRange(r); })()`);
@@ -509,7 +518,8 @@ async function main() {
     await evalJs(`document.querySelector("#screen .plink").click()`);
     await sleep(250);
     const afterDrag = await (await fetch(`http://127.0.0.1:${server.address().port}/api/_acts`)).json();
-    check(afterDrag.length === beforeDrag, "有选区时点击路径不触发", JSON.stringify(afterDrag.slice(beforeDrag)));
+    check(afterDrag.length === beforeDrag && await evalJs(`document.getElementById("pathMenu").style.display === "none"`),
+      "有选区时点击路径不弹菜单", JSON.stringify(afterDrag.slice(beforeDrag)));
     await evalJs(`getSelection().removeAllRanges()`);
 
     // 7) 侧栏为空时：收起隐藏“还没有项目”竖排文字，展开才显示

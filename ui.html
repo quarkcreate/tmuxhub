@@ -377,6 +377,8 @@
                 border-radius: 12px; padding: 8px; box-shadow: var(--shadow); }
   .sbmenu-pop .path { font: 11px/1.35 var(--mono); color: var(--muted); margin-bottom: 6px; word-break: break-all; }
   .sbmenu-pop button { display: block; width: 100%; text-align: left; margin: 3px 0; }
+  #pathMenu { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
+  #pathMenu .path { max-height: 4.2em; overflow: auto; }
   #tabs { display: none; gap: 6px; padding: 4px 14px 0; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line);
           flex: 0 0 auto; scrollbar-width: thin; }
   #tabs.on { display: flex; }
@@ -489,6 +491,13 @@
   <div class="path" id="sbMenuPath"></div>
   <button id="sbMenuFinderBtn" onclick="sbMenuFinder()">在 Finder 中打开</button>
   <button onclick="sbMenuCopy()">复制工作目录</button>
+</div>
+<div id="pathMenu" class="sbmenu-pop" role="menu" style="display:none">
+  <div class="path" id="pathMenuPath"></div>
+  <div class="path" id="pathMenuNote"></div>
+  <button type="button" role="menuitem" id="pathMenuOpen" onclick="pathMenuDo('open_file')"></button>
+  <button type="button" role="menuitem" id="pathMenuReveal" onclick="pathMenuDo('reveal_path')"></button>
+  <button type="button" role="menuitem" id="pathMenuCopy" onclick="pathMenuCopyPath()"></button>
 </div>
 <div id="agentMenu" class="sbmenu-pop" style="display:none">
   <button onclick="openLabelFromMenu()">改名</button>
@@ -1422,7 +1431,7 @@ function _pathCandidate(p, cwd) {
   return /[^/\s]+\.[A-Za-z0-9]{1,10}$/.test(p) && !p.startsWith("/");
 }
 function linkifyPaths(text, cwd, agent) {
-  const link = p => `<span class="plink" data-p="${escRaw(p)}"${agent ? ` data-agent="${escRaw(agent)}"` : ""}>${escRaw(p)}</span>`;
+  const link = p => `<span class="plink" tabindex="0" role="button" aria-haspopup="menu" data-p="${escRaw(p)}"${agent ? ` data-agent="${escRaw(agent)}"` : ""}>${escRaw(p)}</span>`;
   const plain = seg => {
     let out = "", last = 0, m;
     const re = /[^\s]+/g;
@@ -2783,10 +2792,11 @@ function drawHead() {
     const cands = S.agents.filter(x => x.name !== a.name && x.st === "idle");
     const when = a.quota_reset_at ? fmtTime(a.quota_reset_at) : "";
     b.style.display = "block";
+    const gap = LANG === "en" ? " " : "";  // 英文句子之间要空格
     b.innerHTML = `${when
       ? (a.st === "off" ? tr("额度用完，约 {} 恢复。会话已退出，到点不会自动启动。单独点“恢复”可手动启动。", esc(when))
-        : `${tr("这个会话的额度用完了，预计 {} 恢复。", esc(when))}${a.quota_auto_resume === false ? tr("自动继续已关闭。") : tr("恢复后自动继续当前任务。")}`)
-      : tr("这个会话的额度（类似话费）用完了，屏幕上会写多久后恢复。")}${tr("也可以先把任务转交，恢复后自动转回。")}${(a.provider || a.kind) === "agy" && a.st === "quota"
+        : `${tr("这个会话的额度用完了，预计 {} 恢复。", esc(when))}${gap}${a.quota_auto_resume === false ? tr("自动继续已关闭。") : tr("恢复后自动继续当前任务。")}`)
+      : tr("这个会话的额度（类似话费）用完了，屏幕上会写多久后恢复。")}${gap}${tr("也可以先把任务转交，恢复后自动转回。")}${gap}${(a.provider || a.kind) === "agy" && a.st === "quota"
         ? ` <button class="warn" data-name="${esc(a.name)}" onclick="openQuotaModel(this.dataset.name)">${tr("换个模型继续")}</button>` : ""}${cands.length
         ? `${tr("把它的任务转给")} <select id="hoTo">${cands.map(x => `<option value="${esc(x.name)}">${esc(disp(x))}${tr("（{}）", esc(x.model))}</option>`).join("")}</select> <button class="warn" data-from="${esc(a.name)}" onclick="handoff(this.dataset.from)">${tr("转交")}</button>`
         : `<span class="hint">${tr("（暂无在线且空闲的会话可接手）")}</span>`}`;
@@ -3190,12 +3200,91 @@ addEventListener("mouseup", () => { screenDragging = false; hqDragging = false; 
     const link = e.target.closest && e.target.closest(".plink");
     if (!link) return;
     const s = getSelection();
-    if (s && !s.isCollapsed) return;  // 拖选复制不劫持点击
-    const path = link.dataset.p, agent = link.dataset.agent || sel;
-    if (!path || !agent) return;
-    act({act: "reveal_path", path, name: agent}).then(m => toast(m || platformText(PLATFORM, tr("已在访达显示"), tr("已在文件管理器显示"))));
+    if (s && !s.isCollapsed) return;  // 拖选复制时不弹
+    openPathMenu(link, e.clientX, e.clientY);
+  });
+  el.addEventListener("keydown", e => {
+    const link = e.target.closest && e.target.closest(".plink");
+    if (!link || (e.key !== "Enter" && e.key !== " ") || e.isComposing) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = link.getBoundingClientRect();
+    openPathMenu(link, r.left, r.bottom);
   });
 });
+// 能获得焦点的元素，从它开头按下鼠标拖不出选区：按着的时候先拿掉 tabindex，松手再放回来（键盘还能选到）
+document.addEventListener("mousedown", e => {
+  const link = e.target.closest && e.target.closest(".plink");
+  if (!link) return;
+  link.removeAttribute("tabindex");
+  const back = () => {
+    link.setAttribute("tabindex", "0");
+    removeEventListener("mouseup", back, true); removeEventListener("blur", back);
+  };
+  addEventListener("mouseup", back, true); addEventListener("blur", back);
+}, true);
+// ---------- 点路径弹出的小菜单 ----------
+let pathMenu = null, pathMenuSeq = 0;
+async function openPathMenu(link, x, y) {
+  const path = link.dataset.p, agent = link.dataset.agent || sel, project = CUR_PROJECT;
+  if (!path || !agent) return;
+  closePathMenu();
+  const seq = pathMenuSeq;
+  const res = await fetchJSON(`/api/path_info?name=${encodeURIComponent(agent)}&path=${encodeURIComponent(path)}`);
+  if (seq !== pathMenuSeq) return;  // 问的时候又点了别处或按了 Esc
+  const info = res.data || {};
+  pathMenu = {path, agent, project, link, copy: info.path || path};
+  $("pathMenuPath").textContent = pathMenu.copy;
+  const note = info.exists === false && info.path ? tr("文件已经不在了") : (info.error ? L(info.error) : "");
+  $("pathMenuNote").textContent = note;
+  $("pathMenuNote").style.display = note ? "" : "none";
+  $("pathMenuOpen").textContent = tr("打开文件");
+  $("pathMenuOpen").style.display = info.can_open === true ? "" : "none";
+  $("pathMenuReveal").textContent = platformText(PLATFORM, tr("在访达中显示"), tr("在文件管理器中显示"));
+  $("pathMenuReveal").style.display = info.can_reveal === true ? "" : "none";
+  $("pathMenuCopy").textContent = tr("拷贝路径");
+  const m = $("pathMenu");
+  m.style.display = "block"; m.style.left = "0px"; m.style.top = "0px";
+  m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, x)) + "px";
+  m.style.top = Math.max(8, Math.min(window.innerHeight - m.offsetHeight - 8, y + 4)) + "px";
+  const first = pathMenuItems()[0];
+  if (first) first.focus();
+}
+function pathMenuItems() { return [...$("pathMenu").querySelectorAll("button")].filter(b => b.style.display !== "none"); }
+function closePathMenu(refocus) {
+  pathMenuSeq++;
+  const was = pathMenu; pathMenu = null;
+  $("pathMenu").style.display = "none";
+  if (refocus && was && was.link && was.link.isConnected) was.link.focus();
+}
+function pathMenuDo(kind) {
+  const m = pathMenu; closePathMenu(true);
+  if (!m) return;
+  act({act: kind, path: m.path, name: m.agent, project: m.project}).then(t => { if (!t) toast(tr("操作失败")); });
+}
+function pathMenuCopyPath() {
+  const m = pathMenu; closePathMenu(true);
+  if (!m) return;
+  const failed = () => toast(tr("复制失败，请手动选择"));
+  if (!navigator.clipboard) return failed();
+  navigator.clipboard.writeText(m.copy).then(() => toast(tr("已复制路径"))).catch(failed);
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest("#pathMenu") && !e.target.closest(".plink")) closePathMenu();
+});
+addEventListener("resize", () => closePathMenu());
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if (!pathMenu) { pathMenuSeq++; return; }  // 还没弹出来的也不再弹
+    e.preventDefault(); e.stopImmediatePropagation(); closePathMenu(true); return;
+  }
+  if (!pathMenu) return;
+  if (e.key === "Tab") { closePathMenu(true); return; }
+  const items = pathMenuItems(), i = items.indexOf(document.activeElement);
+  const to = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+  if (to === null || !items.length) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  items[(to + items.length) % items.length].focus();
+}, true);
 document.addEventListener("selectionchange", () => {
   const s = getSelection();
   if (s && !s.isCollapsed) return;

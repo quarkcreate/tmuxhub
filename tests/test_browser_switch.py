@@ -25,7 +25,7 @@ class BrowserSwitchTest(unittest.TestCase):
         r = subprocess.run(["node", str(ROOT / "tests" / "browser" / "accept_switch.js")],
                            cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=180)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("62/62 项通过", r.stdout)
+        self.assertIn("63/63 项通过", r.stdout)
 
 
 if __name__ == "__main__":

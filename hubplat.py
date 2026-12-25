@@ -454,6 +454,32 @@ def open_url(url, browser=None):
     return _linux_open(url)
 
 
+def redirects_open(path):
+    """Mac 上扩展名说明不了 open 会做什么的两种文件：单独指定了打开方式的（扩展属性），和访达替身。
+    查不出来按“是”处理。别的系统返回 False。"""
+    if not is_mac():
+        return False
+    try:
+        import ctypes
+        get = ctypes.CDLL(None, use_errno=True).getxattr
+        get.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+        get.restype = ctypes.c_ssize_t
+        ctypes.set_errno(0)
+        n = get(os.fsencode(str(path)), b"com.apple.LaunchServices.OpenWith", None, 0, 0, 1)  # 1：不跟软链
+        if n >= 0 or ctypes.get_errno() != 93:  # 93 = ENOATTR 没有这个属性；C 函数出错不会抛异常，要自己看 errno
+            return True
+        if os.path.isdir(path):
+            return False
+        fd = os.open(str(path), os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        try:
+            head = os.read(fd, 16)
+        finally:
+            os.close(fd)
+    except (OSError, AttributeError, ValueError):
+        return True
+    return head.startswith(b"book\0\0\0\0mark")
+
+
 def open_path(path):
     if is_mac():
         return _run_open(["open", "--", str(path)])
