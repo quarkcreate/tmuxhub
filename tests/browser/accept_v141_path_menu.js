@@ -285,4 +285,4 @@ async function main() {
   }
   console.log(`${checks.filter(c => c.ok).length}/${checks.length} 项通过`);
 }
-main().catch(e => { console.error(e); process.exit(1); });
+main().then(() => process.exit(process.exitCode || 0), e => { console.error(e); process.exit(1); });

@@ -144,8 +144,10 @@
   .attachitem .ast { position: absolute; left: 2px; bottom: 2px; font-size: 10px; padding: 0 3px; border-radius: 3px;
                     background: rgba(0,0,0,.6); color: #fff; }
   /* 拖文件的结果写在这一行，长了自己滚，不挤输入框 */
-  .attachhint { padding: 0 14px 4px; margin-top: 0; max-height: 4.6em; overflow-y: auto; overflow-wrap: anywhere; }
-  #hqImgHint { padding: 0 0 4px; }
+  .attachhint { padding: 0 14px 4px; margin-top: 0; max-height: 132px; overflow-y: auto; overflow-wrap: anywhere; }
+  /* 没加进来的要一眼看见：正文字号，主题的红色和文字色调和，深浅色都看得清 */
+  .attachfail { font-size: 14px; color: color-mix(in srgb, var(--quota) 65%, var(--text)); }
+  #hqImgHint { padding: 0 0 4px; flex-shrink: 0; }   /* 首页是纵向弹性布局，不许把它压成一行 */
   .attachdrop { outline: 2px dashed var(--accent); outline-offset: 2px; }
   .slashitem { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
   .slashitem.sel { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
@@ -544,10 +546,10 @@
     <div id="hqRow">
       <span id="chiefToWrap" style="display:none;align-items:center;gap:6px;flex:none"><span>发给：</span><select id="chiefTo" onchange="chiefToChanged()"></select></span>
       <textarea id="hqInput" placeholder="给大总管发消息：回车发送，Shift+回车换行"></textarea>
-      <button id="hqSendBtn" class="primary" onclick="hqSend()">发送</button>
+      <button id="hqSendBtn" class="primary" onclick="hqSend(event.isTrusted && !!event.detail)">发送</button>
     </div>
     <div class="field-err" id="hqSendErr" role="alert"></div>
-    <div id="hqImgHint" class="hint attachhint"></div>
+    <div id="hqImgHint" class="hint attachhint" aria-live="polite"></div>
     <div id="hqAttach" class="attachbar"></div>
   </div>
 </section>
@@ -584,7 +586,7 @@
       <textarea id="input" placeholder="给当前会话发消息：回车发送，Shift+回车换行"></textarea>
       <button id="inputSendBtn" class="primary" onclick="send()">发送</button>
     </div>
-    <div id="inputImgHint" class="hint attachhint"></div>
+    <div id="inputImgHint" class="hint attachhint" aria-live="polite"></div>
     <div id="inputAttach" class="attachbar"></div>
     <div id="statusbar"></div>
   </section>
@@ -3218,12 +3220,97 @@ async function drawScreen() {
 // 会话给出的“建议回复”直接放进输入框并选中：回车即发送，直接打字就替换掉
 let suggested = "";
 function fillSuggest(sg) {
-  const el = $("input");
+  const el = $("input"), st = ATTACH.input;
   if (el.value && el.value !== suggested) { suggested = ""; return; }  // 用户自己在写，不打扰
+  if ((CUR_PROJECT || (META && META.project)) === "hq") sg = "";   // 这一页也是发给大总管，算用户授权，不能一按回车就发出去
+  // 框下面挂着拖进来或粘贴的图时不填新的，免得回车多带一句没写过的话
+  if (sg !== suggested && (st.items.length || st.uploading > 0)) sg = "";
   if (sg === suggested) return;
   el.value = sg; suggested = sg;
-  if (sg) { el.focus(); el.select(); }
+  if (sg && !typingElsewhere(el)) { el.focus(); el.select(); }   // select 会顺带抢焦点
 }
+function typingElsewhere(el) {
+  if (document.querySelector("dialog[open], #drawer.open")) return true;
+  const a = document.activeElement;
+  return !!a && a !== el && a.getClientRects().length > 0 && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+// 没动过的灰字不是用户写的话：不进草稿，切走、拖文件时丢掉
+function dropSuggest() {
+  const el = $("input");
+  if (suggested && el.value === suggested) {
+    el.value = "";
+    if (DRAFT_KEYS.input) DRAFTS[DRAFT_KEYS.input] = "";
+  }
+  suggested = "";
+}
+
+// ---------- 总管页的灰字：只当占位文字显示，不进 value ----------
+// 从面板发给大总管的话算用户本人授权，所以回车要先在灰字出现后用鼠标点过框；发的只能是显示着的那句。
+// used 是刚发过消息时的那句（屏幕没换之前不再显示）；locked 是点过以后那句变了（光标离开或再点之前不换新的）
+const HQG = {text: "", boss: "", used: "", armed: false, locked: false, flight: 0, seq: 0, fitted: ""};
+function hqGrayShown() {
+  const st = ATTACH.hqInput;
+  return HOME_VIEW && !chiefPaused() && HQG.boss === hqBossName() && !st.items.length && !(st.uploading > 0) ? HQG.text : "";
+}
+function renderHqPlaceholder() {
+  const el = $("hqInput"); if (!el) return;
+  if (chiefPaused()) { HQG.text = ""; HQG.locked = false; }
+  const base = chiefPaused() ? tr("给项目总管发消息：回车发送，Shift+回车换行") : tr("给大总管发消息：回车发送，Shift+回车换行");
+  const gray = hqGrayShown();
+  if (!gray) HQG.armed = false;
+  const text = gray ? tr("建议：") + gray : base;   // 灰字不过 tr：发的就是这一句
+  if (el.placeholder !== text) el.placeholder = text;
+  fitHqGray(el, gray ? text : "", base);
+}
+// 长的灰字要整句看得见，框跟着长高；高到放不下就干脆不显示，免得发出没看全的话
+function fitHqGray(el, text, base) {
+  if (!text) { el.style.minHeight = ""; HQG.fitted = ""; return; }
+  if (el.value !== "" || COMPOSING.hqInput || !el.offsetParent) return;
+  const key = el.clientWidth + "|" + text;
+  if (HQG.fitted === key) return;
+  el.style.minHeight = "";
+  el.value = text;
+  const need = el.scrollHeight + el.offsetHeight - el.clientHeight;
+  el.value = "";
+  if (need > 240) { HQG.text = ""; HQG.armed = false; HQG.fitted = ""; el.placeholder = base; return; }
+  if (need > el.offsetHeight) el.style.minHeight = need + "px";
+  HQG.fitted = key;
+}
+function fillHqGray(sg, boss) {
+  const el = $("hqInput");
+  if (sg && sg === HQG.used) sg = ""; else HQG.used = "";
+  if (HQG.locked && sg !== HQG.text) sg = "";
+  if (sg !== HQG.text || boss !== HQG.boss) {
+    // 点进框里以后，那句只能被清掉，不能当场换成另一句
+    if (HQG.armed && document.activeElement === el) { HQG.locked = true; sg = ""; }
+    HQG.armed = false; HQG.text = sg; HQG.boss = boss;
+  }
+  renderHqPlaceholder();
+}
+function resetHqGray() {
+  Object.assign(HQG, {text: "", armed: false, locked: false, flight: 0, seq: HQG.seq + 1});
+  renderHqPlaceholder();
+}
+async function pollHqGray() {
+  const a = HQ_STATE && (HQ_STATE.agents || []).find(x => x.boss);
+  if (!HOME_VIEW || chiefPaused() || !a) return fillHqGray("", "");
+  if (HQG.flight && Date.now() - HQG.flight < 20000) return;
+  const seq = HQG.seq, project = CUR_PROJECT;
+  HQG.flight = Date.now();
+  const res = await fetchJSON("/api/screen?only=suggest&name=" + encodeURIComponent(a.name));
+  if (seq !== HQG.seq) return;
+  HQG.flight = 0;
+  if (!HOME_VIEW || project !== CUR_PROJECT || chiefPaused() || a.name !== hqBossName()) return;
+  fillHqGray(res.ok && res.data && a.st !== "ask" ? String(res.data.suggest || "") : "", a.name);
+}
+$("hqInput").addEventListener("mousedown", e => {   // 只认真的鼠标点击，程序聚焦和脚本点击不算
+  if (!e.isTrusted || e.button !== 0) return;
+  HQG.locked = false;
+  renderHqPlaceholder();   // 先量好高度：放不下的这时就藏掉，不能点得上
+  HQG.armed = !!hqGrayShown() && e.currentTarget.value === "";
+});
+$("hqInput").addEventListener("blur", () => { HQG.locked = false; HQG.armed = false; });   // 离开过就要重新点
+$("hqInput").addEventListener("input", () => { HQG.armed = false; renderHqPlaceholder(); });   // 打过字（哪怕又删空）要重新点；删空时马上重量高度
 let screenDragging = false, hqDragging = false;
 $("screen").addEventListener("mousedown", () => { screenDragging = true; });
 addEventListener("mouseup", () => { screenDragging = false; hqDragging = false; });
@@ -3529,11 +3616,7 @@ $("labelInput").addEventListener("input", labelPreview);
 
 function pick(n) {
   hideSlash();
-  if ($("input").value === suggested) {
-    $("input").value = "";
-    if (DRAFT_KEYS.input) DRAFTS[DRAFT_KEYS.input] = "";
-  }
-  suggested = ""; resetScreenView();
+  dropSuggest(); resetScreenView();
   sel = localStorage.sel = n;
   syncDrafts();
   queuedTargetChanged();
@@ -3577,6 +3660,7 @@ async function send() {
     // 没发出去：原文放回输入框（图片以路径形式留在文字里）；已切到别的会话就不放，免得发错人
     if (sel === to && CUR_PROJECT === proj && !HOME_VIEW && DRAFT_KEYS.input === ikey) {
       const now = $("input").value;
+      suggested = "";   // 用户按过发送了，放回来的算用户的话
       $("input").value = now ? text + "\n" + now : text;
       DRAFTS[ikey] = $("input").value;
     } else if (ikey) {
@@ -3747,8 +3831,9 @@ function attachBucket(scope) {
 }
 function syncDrafts() {
   // 先存当前输入框里的内容（程序直接改 value 也能保住），再按新会话恢复对应草稿和附件
-  if (DRAFT_KEYS.input) DRAFTS[DRAFT_KEYS.input] = $("input").value;
   const ik = inputDraftKey();
+  if (ik !== DRAFT_KEYS.input) dropSuggest();
+  if (DRAFT_KEYS.input) DRAFTS[DRAFT_KEYS.input] = suggested && $("input").value === suggested ? "" : $("input").value;
   if (ik !== DRAFT_KEYS.input) {
     // 刚进项目、还没选中会话时打的字，归到随后选中的那个会话
     const none = draftKey("p", CUR_PROJECT || (S && S.project) || (META && META.project) || "", "");
@@ -3804,7 +3889,10 @@ function updateAttachUI(scope) {
   const ag = attachAgent(scope);
   const cap = (ag && ag.name) ? attachCap(scope) : {send: true, hint: ""};
   const wait = st.pending > 0 ? tr("正在查找或复制 {} 个文件…", st.pending) : "";
-  refs.hint.textContent = [cap.hint, st.error, wait, st.note && st.note.text].filter(Boolean).join(tr("；"));
+  const soft = [cap.hint, st.error, wait, st.note && st.note.soft].filter(Boolean).join(tr("；"));
+  const bad = st.note && st.note.bad;
+  const html = (bad ? `<div class="attachfail">${escRaw(bad)}</div>` : "") + (soft ? `<div>${escRaw(soft)}</div>` : "");
+  if (refs.hint._html !== html) refs.hint.innerHTML = refs.hint._html = html;   // 没变就不重画，读屏不会重复念
   refs.bar.innerHTML = st.items.map(it => `<span class="attachitem ${it.status === "uploading" ? "uploading" : ""}"${it.tip ? ` title="${escRaw(it.tip)}"` : ""}>
       <img src="${esc(it.url)}" alt="${tr("图片预览")}">
       ${it.status === "uploading" ? '<span class="ast">' + tr("上传中") + '</span>' : ""}
@@ -3812,6 +3900,7 @@ function updateAttachUI(scope) {
     </span>`).join("");
   refs.bar.classList.toggle("on", st.items.length > 0);
   if (refs.btn) refs.btn.disabled = st.uploading > 0 || (scope === "hqInput" && hqSending);
+  if (scope === "hqInput") renderHqPlaceholder();
 }
 let hqSending = false;
 function setHqSending(on) {
@@ -3889,9 +3978,10 @@ function addImageFiles(scope, files) {
   if (room <= 0) { toast(tr("单条最多 5 张图片")); return; }
   let use = imgs;
   if (use.length > room) { use = use.slice(0, room); toast(tr("单条最多 5 张图片")); }
+  if (scope === "input") dropSuggest();   // 和拖图片一样，不把没动过的灰字带出去
   use.forEach(f => uploadAttachment(scope, f));
 }
-// ---------- 拖文件：先用拖放数据里的 file://，没有就按文件信息查原文件，再不行才复制 ----------
+// ---------- 拖文件：先用拖放数据里的 file://，没有就按文件信息查原文件，再不行才复制（文件夹不复制） ----------
 const DROP_MAX = 20, COPY_MAX = 20 * 1024 * 1024, IMAGE_MAX = 10 * 1024 * 1024;
 let dropQueue = Promise.resolve();   // 两个输入框、连拖几次都排这一队：后台一次只查一个
 let dropGiveUp = 0;                  // 后台完全不回应时加一：当时在跑和排队的批次都不再发请求
@@ -3901,7 +3991,7 @@ document.addEventListener("dragstart", () => { dropInternal = true; }, true);
 ["dragend", "mousedown"].forEach(t => document.addEventListener(t, () => { dropInternal = false; }, true));
 function busyText(st) { return st.pending > 0 ? tr("文件处理中，请稍候") : tr("图片上传中，请稍候"); }
 function dropHowTo() {
-  return PLATFORM === "mac" ? tr("在访达里选中它按 Option+Command+C 拷贝路径，再粘贴") : tr("请拷贝它的路径再粘贴");
+  return PLATFORM === "mac" ? tr("在访达里选中它，按 Option+Command+C，再到这里粘贴") : tr("请拷贝它的路径，再到这里粘贴");
 }
 function dropImage(f) {
   return attachFileOk(f) && (/^image\/(png|jpe?g|gif|webp)$/i.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.name));
@@ -3919,10 +4009,30 @@ function readDrop(dt) {
   const matched = matchDropPaths(files.map(f => f.name), paths);
   return files.map((f, i) => ({name: f.name, file: f, dir: !!(entries[i] && entries[i].isDirectory), path: matched[i]}));
 }
-function dropNote(job, text, name) {
+function dropNote(job, text, name) {   // 灰字：加进来了，但要说一声
   const names = job.notes.get(text) || [];
-  if (name) names.push(name);
+  names.push(name);
   job.notes.set(text, names);
+}
+// 没加进来的：同一个原因合成一条，文件和文件夹分开说
+function dropFail(job, e, why) {
+  const key = (e.dir ? "d" : "f") + why;
+  const group = job.fails.get(key) || {dir: e.dir, why, names: []};
+  group.names.push(e.name);
+  job.fails.set(key, group);
+}
+function dropFailText(g) {
+  // 名字最后才填进去：tr 会翻译参数，叫“上传”的文件不能跟着变
+  const text = g.dir ? tr("文件夹{}没加进来：{}", "\u0001", g.why) : tr("{}没加进来：{}", "\u0001", g.why);
+  return text.replace("\u0001", () => dropNames(g.names.map(n => "“" + n + "”")));
+}
+function dirWhy(reason) {
+  if (reason === "multiple" || reason === "too_many") return tr("有几个一样的，分不清");
+  if (reason === "not_allowed") return tr("它的位置不能填进来");
+  if (reason === "not_mac") return tr("这个系统查不到文件夹的位置");
+  if (!reason || ["timeout", "paused", "busy", "unavailable"].includes(reason))   // 没有原因：后台出错了
+    return tr("这次没查成");
+  return tr("没找到它的位置");
 }
 // 同一个原因最多列两个名字。名字不经过 tr，免得叫“上传”的文件被翻译
 function dropNames(names) {
@@ -3931,19 +4041,20 @@ function dropNames(names) {
 function addDrop(scope, list) {
   // 拖的这一刻就记下是哪个会话的输入框，之后切走也不会写错地方
   const st = ATTACH[scope], owner = attachOwner(scope), images = attachCap(scope).send;
-  const job = {scope, st, key: DRAFT_KEYS[scope], project: CUR_PROJECT, notes: new Map(), howTo: false, gen: dropGiveUp};
-  if (list.length > DROP_MAX) dropNote(job, tr("一次最多 {} 个，多出的 {} 个没处理", DROP_MAX, list.length - DROP_MAX));
+  const job = {scope, st, key: DRAFT_KEYS[scope], project: CUR_PROJECT, limits: new Set(), fails: new Map(), notes: new Map(), gen: dropGiveUp};
+  if (list.length > DROP_MAX) job.limits.add(tr("一次最多 {} 个，多出的 {} 个没处理", DROP_MAX, list.length - DROP_MAX));
   job.items = [];
   list.slice(0, DROP_MAX).forEach(x => {
     const e = Object.assign({out: "", copy: false, att: null}, x);
     if (images && x.file && !x.dir && dropImage(x.file)) {
-      if (st.items.length >= ATTACH_MAX) { dropNote(job, tr("单条最多 5 张图片")); return; }
+      if (st.items.length >= ATTACH_MAX) { job.limits.add(tr("单条最多 5 张图片")); return; }
       e.att = {id: "att-" + (++attachSeq), owner, url: URL.createObjectURL(x.file), name: x.name,
                status: "uploading", path: "", size: x.file.size};
       st.items.push(e.att);
     }
     job.items.push(e);
   });
+  if (scope === "input" && job.items.some(e => e.att)) dropSuggest();
   st.uploading += job.items.length;
   st.pending = (st.pending || 0) + job.items.length;
   st.error = ""; st.note = null;
@@ -3965,18 +4076,23 @@ async function dropRequest(job, url, opts, ms) {
 }
 async function resolveDrop(job, e) {
   if (e.path) { e.out = e.path; return; }
-  if (e.dir) { dropNote(job, tr("文件夹不复制"), e.name); job.howTo = true; return; }
   const f = e.file;
-  const q = new URLSearchParams({name: f.name, size: f.size, mtime: f.lastModified});
+  // 文件夹的大小各浏览器给得不一样，不带
+  const q = new URLSearchParams(e.dir ? {name: f.name, mtime: f.lastModified, dir: 1}
+    : {name: f.name, size: f.size, mtime: f.lastModified});
   const found = await dropRequest(job, "/api/find_file?" + q, {}, 8000);
   const d = found.data, silent = !found.status;   // status 0：超时或连不上，什么都没回
   if (d && d.reason === "found" && typeof d.path === "string" && d.path.startsWith("/") && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(d.path)) {
     e.out = d.path;
     return;
   }
+  if (e.dir) {   // 文件夹永远不复制
+    if (silent) throw {dead: true};
+    dropFail(job, e, dirWhy(d && d.reason)); return;
+  }
   if (f.size > COPY_MAX) {
     if (silent) throw {dead: true};   // 太大不能复制，也就没有第二个请求可试
-    dropNote(job, tr("超过 20MB，没有复制"), e.name); job.howTo = true; return;
+    dropFail(job, e, tr("超过 20MB，没有复制")); return;
   }
   // 查找都没回应的，复制不再等那么久；后台回过话、只是在传大文件的照给 60 秒
   const wait = silent ? 15000 : 60000;
@@ -3988,8 +4104,7 @@ async function resolveDrop(job, e) {
   if (!j || !j.ok || !j.path) {
     // 后台的话带着“怎么拷路径”的，换成短句，办法整批只写一遍
     const short = j && {runnable: tr("可执行文件和脚本不复制"), too_big: tr("超过 20MB，没有复制")}[j.reason];
-    if (short) job.howTo = true;
-    dropNote(job, short || L((j && j.error) || (r.status ? "HTTP " + r.status : "服务器无响应")), e.name);
+    dropFail(job, e, short || L((j && j.error) || (r.status ? "HTTP " + r.status : "服务器无响应")));
     return;
   }
   e.out = j.path; e.copy = true;
@@ -3997,13 +4112,13 @@ async function resolveDrop(job, e) {
 async function runDrop(job) {
   for (const e of job.items) {
     if (e.att && !job.st.items.includes(e.att)) continue;   // 等的时候被用户移掉了
-    if (job.gen < dropGiveUp && !e.path && !e.dir) { dropNote(job, tr("服务器无响应"), e.name); continue; }
+    if (job.gen < dropGiveUp && !e.path) { dropFail(job, e, tr("服务器无响应")); continue; }
     try {
       await resolveDrop(job, e);
     } catch (err) {
-      if (err && err.forbidden) { netProblem(403); job.notes.clear(); job.denied = true; break; }
-      if (err && err.dead) { dropGiveUp++; dropNote(job, tr("服务器无响应"), e.name); continue; }
-      dropNote(job, String((err && err.message) || err), e.name);
+      if (err && err.forbidden) { netProblem(403); job.denied = true; break; }
+      if (err && err.dead) { dropGiveUp++; dropFail(job, e, tr("服务器无响应")); continue; }
+      dropFail(job, e, String((err && err.message) || err));
     }
   }
   finishDrop(job);
@@ -4022,15 +4137,18 @@ function finishDrop(job) {
     used++;
     if (e.copy) copies.push(e.name);
   });
-  if (job.howTo) dropNote(job, dropHowTo());   // 紧跟没加进来的文件，别让人以为在说副本
   copies.forEach(n => dropNote(job, tr("用的是副本，7 天后清理"), n));
   // 结果写在那个输入框下面，下次拖、粘贴图片或发送成功才清
-  if (job.notes.size && !job.denied) {
-    const parts = Array.from(job.notes, ([text, names]) => names.length ? dropNames(names) + tr("：") + text : text);
-    job.st.note = {text: [job.st.note && job.st.note.text, ...parts].filter(Boolean).join(tr("；"))};
+  let bad = [...job.limits, ...Array.from(job.fails.values(), dropFailText)].join(tr("；"));
+  if (job.fails.size) bad += tr("。") + dropHowTo();   // 办法一批只写一遍
+  const soft = Array.from(job.notes, ([text, names]) => dropNames(names) + tr("：") + text).join(tr("；"));
+  const said = !job.denied && !!(bad || soft);
+  if (said) {
+    const old = job.st.note || {};
+    job.st.note = {bad: [old.bad, bad].filter(Boolean).join(tr("；")), soft: [old.soft, soft].filter(Boolean).join(tr("；"))};
   }
   const away = (job.key && DRAFT_KEYS[job.scope] !== job.key) || !$(job.scope).offsetParent;
-  if (away && !job.denied && (used || job.notes.size)) {
+  if (away && !job.denied && (used || said)) {
     toast(used ? tr("你已切到别处，结果放在原来那个输入框的草稿里") : tr("你已切到别处，没加进来的原因写在原来那个输入框下面"));
   }
   const done = () => {
@@ -4050,6 +4168,7 @@ function insertDrop(job, text, done) {
   }
   // 输入法正在选字时改输入框会丢字，等选完再写
   if (COMPOSING[scope]) { AFTER_COMPOSE[scope].push(() => insertDrop(job, text, done)); return; }
+  if (scope === "input" && suggested && $("input").value === suggested) dropSuggest();   // 路径替掉灰字，不接在后面
   const el = $(scope), from = el.selectionStart, to = el.selectionEnd;
   // 大总管发送途中只接在末尾：发完是按开头去掉已发内容的
   const pos = scope === "hqInput" && hqSending ? el.value.length : to;
@@ -5390,6 +5509,7 @@ function resetProjectUI() {
 }
 function route() {
   hideSlash();
+  resetHqGray();
   const target = parseProjectHash(location.hash);
   if (META.multi && target) {
     CUR_PROJECT = target; HOME_VIEW = false;
@@ -5564,9 +5684,9 @@ function applyChiefLayout(paused) {
       const el = $(id); if (el) el.style.display = "none";
     }
     hideRawTag("hqRawTag");
-    if ($("hqInput")) $("hqInput").placeholder = tr("给项目总管发消息：回车发送，Shift+回车换行");
+    renderHqPlaceholder();
   } else {
-    if ($("hqInput")) $("hqInput").placeholder = tr("给大总管发消息：回车发送，Shift+回车换行");
+    renderHqPlaceholder();
     const kv = $("hqViewKeys"); if (kv) kv.style.display = "";
     const hs = $("hqStatusbar"); if (hs) hs.style.display = "";
     const hb = $("hqBanner"); if (hb) hb.style.display = "";
@@ -5902,6 +6022,7 @@ async function refreshHome() {
 }
 async function drawHqScreen() {
   if (!HOME_VIEW) return;
+  pollHqGray();   // 对话视图不取屏幕，灰字单独取，跟着同一个轮询走
   if (chiefPaused()) { applyChiefLayout(true); return; }
   if (!HQ_STATE) {  // 状态还没回来：只说正在读取，不能先给“未运行/去项目视图点恢复”这种错误说法
     const raw = $("hqScreen"), conv = $("hqConv"), hint = $("hqNewHint");
@@ -6124,7 +6245,7 @@ document.addEventListener("keydown", e => {
   e.preventDefault(); e.stopPropagation();
   forwardAskKey(k, t);
 }, true);
-async function hqSend() {
+async function hqSend(byMouse) {   // byMouse：鼠标点的发送按钮；焦点在按钮上按回车、空格也会触发 click，detail 是 0
   if (hqSending) return;   // 发送中保护：连按两次回车不会发两份
   const st = ATTACH.hqInput;
   const hkey = DRAFT_KEYS.hqInput;
@@ -6148,9 +6269,14 @@ async function hqSend() {
   }
   const ready = st.items.filter(x => x.status === "done" && x.path && (paused || x.owner === hqBossName()));
   const paths = ready.map(x => x.sendPath || x.path);
-  if (!v && !paths.length) return;
+  // 框空着发灰字：鼠标点按钮是用户自己的动作；回车要灰字出现后点过框
+  const gray = draft === "" && !paused && !st.items.length && (byMouse === true || HQG.armed) ? hqGrayShown() : "";
+  if (!v && !paths.length && !gray) return;
   if (paths.length && !attachCap("hqInput").send) { toast(tr("该会话不支持图片")); return; }
-  const text = imageMessage(v, paths);
+  const text = gray || imageMessage(v, paths);
+  const shown = HQG.text;
+  HQG.armed = false;
+  if (gray) { HQG.used = gray; HQG.text = ""; renderHqPlaceholder(); }
   const attIds = ready.map(x => x.id), seen = st.note;
   setHqSending(true);
   try {
@@ -6159,6 +6285,7 @@ async function hqSend() {
       : await actRes({act: "send", project: "hq", name: hqBossName(), text}, {toast: false});
     const msg = String(r.msg || "");
     if (!sendAccepted(r)) {
+      if (gray) HQG.used = "";
       if (errEl) errEl.textContent = L(msg) || (r.status ? tr("发送失败（HTTP {}）", r.status) : tr("发送失败：服务器无响应"));
       return;
     }
@@ -6172,6 +6299,7 @@ async function hqSend() {
     }
     attIds.forEach(id => removeAttachmentIn(st, id));
     clearDropNote(st, seen);
+    if (shown) { HQG.used = shown; if (HQG.text === shown) HQG.text = ""; }   // 说过话了，旧建议作废
     updateAttachHints();
     toast(sendToastText(msg, await sentStillQueued(paused ? row.name : "hq", paused ? row.boss : hqBossName(), msg)));
   } finally {

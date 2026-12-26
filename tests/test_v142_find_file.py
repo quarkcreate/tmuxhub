@@ -162,14 +162,44 @@ class FindTest(Base):
                            ("résumé.pdf", "sum"), ("한글.txt", ""), ("a(1).png", ""), ("1.txt", "1.txt"),
                            ("zq1-café-ガ.txt", "zq1-caf"), ("résumé 2026.pdf", " 2026.pdf"),
                            ("中文报告.txt", "中文报告.txt"), ("한글 notes.txt", " notes.txt"),
-                           ("x" * 100 + ".txt", "x" * 32), ("report -old.txt", "report "),
+                           ("x" * 100 + ".txt", "xxx"), ("report -old.txt", "report "),
                            ("a - final draft -v2.txt", "final draft "), ("well-known file.txt", "well-known file.txt"),
                            ("(1).docx", ""), ("【】.pdf", ""), ("é.pdf", ""), ("ab(1).png", ""), ("abc(1).png", "abc"),
                            ("报(1).docx", ""), ("café1.txt", "caf"), ("Makefile", "Makefile"), ("ab", ""),
                            (".bashrc", ".bashrc"), ("***", ""), ("()", ""), ("-", ""), ("a.tar.gz", "a.tar.gz"),
-                           ("_" * 40 + "abc(1)", "")):
+                           ("_" * 40 + "abc(1)", "abc")):
             for form in (NFC, NFD):
                 self.assertEqual(self.ui._search_term(form(name)).lstrip(" "), term.lstrip(" "), (name, form(name)))
+
+    def test_search_term_is_short_for_wide_characters(self):
+        cjk = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉"
+        abc = "abcdefghijklmnopqrstuvwxyz0123456789"
+        for name, term in ((cjk + ".txt", cjk[:12]), (cjk[:12] + ".txt", cjk[:12] + ".txt"),
+                           (cjk[:12] + "abc.txt", cjk[:12] + "abc.txt"), (abc + ".txt", abc[:32]),
+                           (abc[:20] + cjk + ".txt", abc[:20] + cjk[:12]), (abc[:25] + cjk + ".txt", abc[:25] + cjk[:7]),
+                           (cjk[:6] + " " + cjk[6:], cjk[:6] + " " + cjk[6:12]), ("カタカナ" * 5, ("カタカナ" * 5)[:12])):
+            self.assertEqual(self.ui._search_term(name), term, name)
+            self.assertEqual(self.ui._search_term(name, True), term, name)
+
+    def test_long_runs_of_one_character_are_cut(self):
+        for name, term in (("长" * 70 + ".txt", "长长长"), ("哈哈哈.txt", "哈哈哈.txt"), ("哈哈哈哈.txt", "哈哈哈"),
+                           ("IMG_0000.jpg", "IMG_000"), ("aaaaaaaa项目总结.docx", "项目总结.docx"), ("abababab.txt", "abababab.txt"),
+                           ("周报" + " " * 8 + "定稿.txt", "定稿.txt"), ("a" * 40, "aaa"), ("!!!!.txt", ""),
+                           ("长长长长.txt", "长长长")):
+            self.assertEqual(self.ui._search_term(name).strip(), term, name)
+        for name in ("长" * 70 + ".txt", "x" * 100, "啊" * 40 + "0" * 40):
+            self.terms.clear()
+            self.reason(name)
+            for t in self.terms:
+                self.assertNotRegex(t, r"(.)\1\1\1", name)
+
+    def test_cut_term_still_finds_only_the_exact_name(self):
+        name = "长" * 20 + "季度经营分析与下一步工作安排汇报材料.docx"
+        f = self.make(name)
+        self.make("长" * 19 + "季度经营分析与下一步工作安排汇报材料.docx")
+        r = self.find(name)
+        self.assertEqual((r["reason"], r["path"]), ("found", str(f.resolve())))
+        self.assertLessEqual(sum(c > "\x7f" for c in self.terms[0]), 12)
 
     def test_generic_names_do_not_search_or_pause(self):
         self.status = "timeout"  # 真去查了就会超时并停用
@@ -291,6 +321,119 @@ class FindTest(Base):
             self.assertEqual(self.reason("a.txt"), "found")
 
 
+class FolderAndSecondsTest(Base):
+    """1.4.3：文件夹也查（只比名字和修改时间）；浏览器只给到整秒时比到秒。"""
+    NS = 1_700_000_000_987_654_321
+    SEC, MS = 1_700_000_000_000, 1_700_000_000_987
+
+    def folder(self, rel, ns=NS, index=True):
+        d = self.work / rel
+        d.mkdir(parents=True, exist_ok=True)
+        os.utime(d, ns=(ns, ns))
+        if index:
+            self.index.append(str(d))
+        return d
+
+    def dir_reason(self, name, mtime=MS):
+        r = self.ui.find_dropped_file(name, "", mtime, True)
+        self.assertEqual(r["found"], r["reason"] == "found")
+        if not r["found"]:
+            self.assertEqual(r["path"], "")
+        return r["reason"]
+
+    def test_whole_second_time_matches_to_the_second(self):
+        self.make("a.txt", ns=self.NS)
+        self.assertEqual(self.reason("a.txt", mtime=self.SEC), "found")
+        self.assertEqual(self.reason("a.txt", mtime=str(self.SEC)), "found")
+        for other in (self.SEC - 1000, self.SEC + 1000):
+            self.assertEqual(self.reason("a.txt", mtime=other), "none", other)
+        self.assertEqual(self.reason("a.txt", size=6, mtime=self.SEC), "none")
+
+    def test_millisecond_time_is_still_strict(self):
+        self.make("a.txt", ns=self.NS)
+        for ms in (self.MS - 1, self.MS, self.MS + 1):
+            self.assertEqual(self.reason("a.txt", mtime=ms), "found", ms)
+        for ms in (self.MS - 2, self.MS + 2, self.SEC + 1, self.SEC + 500):
+            self.assertEqual(self.reason("a.txt", mtime=ms), "none", ms)
+
+    def test_two_files_in_the_same_second(self):
+        self.make("one/a.txt", ns=1_700_000_000_111_000_000)
+        self.make("two/a.txt", ns=1_700_000_000_987_000_000)
+        self.assertEqual(self.reason("a.txt", mtime=self.SEC), "multiple")  # 只给到秒：分不清
+        self.assertEqual(self.reason("a.txt", mtime=self.MS), "found")
+
+    def test_unique_folder(self):
+        for name in ("资料 夹", "src", "my.project", "示例.app", "稿子.rtfd"):
+            self.index.clear()
+            d = self.folder(name)
+            (d / "inside").write_bytes(b"x")
+            os.utime(d, ns=(self.NS, self.NS))
+            for ms in (self.MS, self.SEC):
+                r = self.ui.find_dropped_file(name, "", ms, True)
+                self.assertEqual((r["reason"], r["path"]), ("found", str(d.resolve())), (name, ms))
+
+    def test_folder_size_is_ignored_and_time_is_not(self):
+        self.folder("src")
+        for size in ("", "0", "96", "junk"):
+            self.assertEqual(self.ui.find_dropped_file("src", size, self.MS, True)["reason"], "found", size)
+        self.assertEqual(self.dir_reason("src", self.MS + 5), "none")
+        self.assertEqual(self.dir_reason("src", ""), "bad_request")
+
+    def test_several_folders(self):
+        self.folder("one/src")
+        self.folder("two/src")
+        self.assertEqual(self.dir_reason("src"), "multiple")
+        self.assertEqual(self.dir_reason("src", self.SEC), "multiple")
+
+    def test_no_folder_files_and_symlinks_do_not_count(self):
+        self.assertEqual(self.dir_reason("src"), "none")
+        self.make("f/src", ns=self.NS)  # 同名的普通文件
+        real = self.folder("real/target", index=False)
+        (self.work / "src").symlink_to(real)
+        os.utime(self.work / "src", ns=(self.NS, self.NS), follow_symlinks=False)
+        self.index.append(str(self.work / "src"))
+        self.assertEqual(self.dir_reason("src"), "none")
+        self.folder("d/a.txt")  # 反过来：文件夹不能当文件
+        self.assertEqual(self.reason("a.txt", size=(self.work / "d" / "a.txt").stat().st_size, mtime=self.MS), "none")
+
+    def test_sensitive_and_state_folders_are_not_returned(self):
+        for rel in (".ssh", ".aws", ".ssh/keys", "proj/.env", "Library/Keychains"):
+            self.index.clear()
+            d = self.folder(rel)
+            self.assertEqual(self.dir_reason(d.name), "not_allowed", rel)
+        for d in (self.tmp / "state", self.tmp / "projects" / "alpha" / "state", self.tmp / "projects" / "alpha" / "state" / "sub"):
+            d.mkdir(parents=True, exist_ok=True)
+            os.utime(d, ns=(self.NS, self.NS))
+            self.index[:] = [str(d)]
+            self.ui.MULTI = True
+            self.ui.projects.ROOT = self.tmp
+            self.assertEqual(self.dir_reason(d.name), "not_allowed", d)
+
+    def test_folder_search_term_takes_the_whole_name(self):
+        self.assertEqual(self.ui._search_term("my.project", True), "my.project")
+        self.assertEqual(self.ui._search_term("a.project", True), "a.project")
+        self.assertEqual(self.ui._search_term("(1).project", True), ".project")
+        self.assertEqual(self.ui._search_term("(1).project"), "")  # 当文件看时扩展名不算分
+        self.assertEqual(self.ui._search_term("js", True), "")
+        self.assertEqual(self.dir_reason("js"), "none")
+        self.assertEqual(self.terms, [])
+
+    def test_folder_timeout_pauses_like_files(self):
+        self.folder("src")
+        self.status = "timeout"
+        self.assertEqual(self.dir_reason("src"), "timeout")
+        self.status = "ok"
+        self.assertEqual(self.dir_reason("src"), "paused")
+        self.assertEqual(len(self.terms), 1)
+
+    def test_folder_bad_name_and_not_mac(self):
+        for name in ("", "..", "a/b", "a\nb"):
+            self.assertEqual(self.dir_reason(name), "bad_name", repr(name))
+        self.patch(self.plat, "is_mac", lambda: False)
+        self.assertEqual(self.dir_reason("src"), "not_mac")
+        self.assertEqual(self.terms, [])
+
+
 class SpotlightCall(Base):
     """hubplat 里真正起子进程的部分。mdfind 换成自己写的假程序，绝不跑系统的。"""
 
@@ -372,6 +515,17 @@ class HttpTest(Base):
         self.assertEqual(self.terms, [])
         code, j = self.req(q)
         self.assertEqual((code, j["found"], j["path"]), (200, True, str(f.resolve())))
+
+    def test_find_folder_needs_dir_parameter(self):
+        d = self.work / "资料 夹"
+        d.mkdir()
+        os.utime(d, ns=(1_700_000_000_123_456_789,) * 2)
+        self.index.append(str(d))
+        base = {"name": d.name, "mtime": 1_700_000_000_123}
+        for extra in ({"size": d.stat().st_size}, {"size": d.stat().st_size, "dir": "0"}):
+            self.assertEqual(self.req("/api/find_file?" + urllib.parse.urlencode(dict(base, **extra)))[1]["reason"], "none", extra)
+        j = self.req("/api/find_file?" + urllib.parse.urlencode(dict(base, dir="1")))[1]
+        self.assertEqual((j["reason"], j["path"]), ("found", str(d.resolve())))
 
     def test_copy_keeps_extension_and_is_not_executable(self):
         for name, ext in (("报告.PDF", ".pdf"), ("a.tar.gz", ".gz"), ("Makefile", ""), ("x.中文", ""),
@@ -464,9 +618,9 @@ class DropBrowserTest(Base):
     def test_real_backend_with_stub_spotlight(self):
         files = self.work / "dropfiles"  # 要在（假的）家目录下，别处的路径后台不给
         files.mkdir()
-        # 索引里“有”的只是 lost/ 之外的文件
+        # 索引里“有”的只是 lost/ 之外的文件和文件夹
         self.patch(self.plat, "spotlight_names", lambda term, timeout: (
-            "ok", [str(f) for f in files.rglob("*") if f.is_file() and f.parent.name != "lost"]))
+            "ok", [str(f) for f in files.rglob("*") if "lost" not in f.relative_to(files).parts]))
         self.ui.TOKEN = "test-token"
         srv = ThreadingHTTPServer(("127.0.0.1", 0), self.ui.H)
         threading.Thread(target=srv.serve_forever, daemon=True).start()

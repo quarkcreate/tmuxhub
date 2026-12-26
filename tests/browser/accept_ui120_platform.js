@@ -332,4 +332,4 @@ async function main() {
     try { fs.rmSync(TMP, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); } catch (e) {}
   }
 }
-main().catch(e => { console.error(e); process.exit(1); });
+main().then(() => process.exit(process.exitCode || 0), e => { console.error(e); process.exit(1); });

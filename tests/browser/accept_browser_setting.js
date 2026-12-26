@@ -242,4 +242,4 @@ async function main() {
   const passed = checks.filter(c => c.ok).length;
   console.log(`${passed}/${checks.length} 项通过`);
 }
-main().catch(e => { console.error(e.stack || e); process.exit(1); });
+main().then(() => process.exit(process.exitCode || 0), e => { console.error(e.stack || e); process.exit(1); });

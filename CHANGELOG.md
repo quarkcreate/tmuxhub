@@ -1,5 +1,22 @@
 # 更新记录 / Changelog
 
+## 1.4.3（2026-12-26）
+- **Safari 里拖文件，也能找到原文件了**：Safari 给的修改时间只到秒，以前总对不上，只好用副本。
+- **拖文件夹会填上它的路径**：在 Mac 上按名字和修改时间找；找不到或有几个一样的，就告诉你原因。文件夹仍然不复制。
+- **没加进来的看得清楚了**：用红字写明是哪个、为什么、怎么办；用了副本的仍是灰字。
+- **会话给出的建议回复，切换项目后照常填进输入框**：以前切过一次项目，框里可能一直留着旧的那句。建议较长、在窗口里折行时，现在填的是整句，以前只有第一行。
+- **大总管页也显示建议回复**：浅色显示在框里。用鼠标点一下框再按回车，或者用鼠标点“发送”，才会发出去；直接打字就不用它。
+- **大总管自己的会话页不再自动填建议**：从面板发给大总管的话算你本人的授权，不能一按回车就发出去。
+
+**English**
+
+- **Dragging files in Safari now finds the original file**: Safari gives modification times in whole seconds, so they never matched and a copy was used instead.
+- **Dragging a folder fills in its path**: on a Mac it is looked up by name and modification time. If it is not found, or several look the same, you are told why. Folders are still never copied.
+- **Items that were not added are easy to see**: red text says which one, why, and what to do. Notes about copies stay gray.
+- **A session's suggested reply is filled in again after you switch projects**: before, an old suggestion could stay in the box after switching once. A long suggestion that wraps in the window is now filled in whole, not just its first line.
+- **The Chief page shows suggested replies too**, in light text inside the box. It is sent only if you click the box and press Enter, or click Send with the mouse. Start typing to ignore it.
+- **Suggestions are no longer filled in on the Chief's own session page**: what you send to the Chief from the panel counts as your authorization, so pressing Enter must not send one by accident.
+
 ## 1.4.2（2026-12-25）
 - **从访达拖文件进输入框，会填上它的路径**：以前只收图片。现在普通文件、文件夹、一次多个都可以，会话和大总管的输入框都行；路径里有空格等特殊字符时会自动加引号。
 - **尽量用原文件，不复制**：浏览器给了路径就直接用；没给的话，在 Mac 上按文件名、大小、修改时间找原文件，不读内容，最多找 2 秒。

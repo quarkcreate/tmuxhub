@@ -818,10 +818,10 @@ def suggestion(name):
     r = tmux("capture-pane", "-p", "-e", "-t", f"{_session()}:{name}")
     lines = r.stdout.splitlines() if r.returncode == 0 else []
     rule = max((i for i, l in enumerate(lines) if "────" in l), default=-1)
-    box = [l for l in lines[:rule] if "❯" in l][-1:] if rule > 0 else []  # 输入框在最后一条横线上方
-    if not box:
+    at = max((i for i, l in enumerate(lines[:max(rule, 0)]) if "❯" in l), default=-1)  # 输入框在最后一条横线上方
+    if at < 0:
         return ""
-    after = box[0].split("❯", 1)[1]
+    after = lines[at].split("❯", 1)[1]
     m = re.match(r"\s*((?:\x1b\[[0-9;]*m)*)(.*)", after)
     lead, body = m.group(1), m.group(2)
     text = re.sub(r"\x1b\[[0-9;]*m", "", body).strip()
@@ -830,6 +830,31 @@ def suggestion(name):
     # 确认框里的“❯ 1. Yes”序号也是灰色的，不是建议回复；填进输入框会让用户的回车变成发消息
     if re.match(r"\d+\.\s", text) or any(re.search(r"esc to cancel", l, re.I) for l in lines[-8:]):
         return ""
+    return _join_wrapped(text, lead + body, lines[at + 1:rule], lines[rule].count("─"))
+
+
+def _join_wrapped(text, first, rest, width):
+    """窗口窄时灰字会折行，要接成整句：只取第一行的话，用户点头的就是半句。后面有不是灰的字就整条不要。
+    tmux 一行没占满时每行重写颜色，占满时颜色延续到下一行，变回普通字一定带重置码，所以 dim 要跨行记着。"""
+    dim, last = True, text
+    for n, line in enumerate([first, *rest]):
+        got = ""
+        for part in re.split(r"(\x1b\[[0-9;]*m)", line):
+            if part.startswith("\x1b"):
+                dim = bool(DIM.fullmatch(part))
+            elif n and part.strip():
+                if not dim:
+                    return ""
+                got += part
+        got = got.strip()
+        if got:  # 英文在空格处折行，补回空格；中文直接接上
+            # 一行放不下的长路径是硬断开的，不补：交界处连着的英文段比一行长，而且上一行是满的。拿不准就补，
+            # 多个空格比把两个词粘成一个好
+            word = re.search(r"[!-~]*$", text).group() + re.match(r"[!-~]*", got).group()
+            used = 2 + sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in last)
+            hard = len(word) > width - 4 and used >= width - 4
+            text += (" " if text[-1] < "\u2e80" and got[0] < "\u2e80" and not hard else "") + got
+            last = got
     return text
 
 
@@ -1257,6 +1282,8 @@ FIND_COOLDOWN = 600      # mdfind 超时一次，这么久内不再查
 _FIND_LOCK = threading.Lock()  # 同一时间最多一个 mdfind
 _FIND_PAUSE = {"until": 0.0}
 FIND_MAX_TERM = 32       # 查询词最长这么多字
+FIND_MAX_WIDE = 12       # 其中汉字这类非 ASCII 的最多这么多：多了 Spotlight 明显变慢
+FIND_MAX_REPEAT = 3      # 同一个字最多连着交这么多个：一长串重复的字会把 Spotlight 卡住一阵
 FIND_MIN_SCORE = 3       # 查询词至少这么多分（见 _search_term）
 FIND_MAX_NAMED = 2000    # 同名的超过这个数就不核对了：核对不完，说不出“只有一个”
 _DATA_VOLUME = "/System/Volumes/Data"  # 同一个文件在系统卷上的另一种写法
@@ -1276,26 +1303,39 @@ def _term_score(chars):
                for c in chars if unicodedata.category(c)[0] in "LN")
 
 
-def _search_term(name):
+def _clip_term(run):
+    """截到长度上限：总长和非 ASCII 的个数，先到哪个就在哪里断。"""
+    wide = 0
+    for n, c in enumerate(run[:FIND_MAX_TERM]):
+        wide += c > "\x7f"
+        if wide > FIND_MAX_WIDE:
+            return run[:n]
+    return run[:FIND_MAX_TERM]
+
+
+def _search_term(name, is_dir=False):
     """文件名里交给 mdfind 的那一段；没有够用的就返回空串（不查）。只留字母、数字、空格和 _ - .：
     引号、星号、反斜杠、括号、等号、换行一个也不带过去。带声调、浊点这类能拆开写的字也不带（实测整个
     查过去两种写法都是 0 条），所以剩下的这段在 NFC、NFD 两种文件名里一模一样。“空格减号”处断开（怕被
-    当成排除语法）。限长。完整文件名只在找回结果后逐字核对。
+    当成排除语法）。同一个字连着第 4 个起断开。
+    限长（见 _clip_term）。完整文件名只在找回结果后逐字核对。
 
     哪一段：只给主文件名里的字打分（扩展名不算，只有扩展名的段是 0 分），取分最高的。不到 FIND_MIN_SCORE
-    分的太泛，mdfind 会返回一大堆然后超时；但一段连着扩展名到末尾（1.txt）的，有 1 分就查。"""
+    分的太泛，mdfind 会返回一大堆然后超时；但一段连着扩展名到末尾（1.txt）的，有 1 分就查。
+    文件夹没有扩展名，整个名字都算主名。"""
     s = unicodedata.normalize("NFD", name)
-    ext = re.search(r"(?<=.)\.[A-Za-z0-9]{1,10}$", s, re.S)
+    ext = None if is_dir else re.search(r"(?<=.)\.[A-Za-z0-9]{1,10}$", s, re.S)
     stem_end = ext.start() if ext else len(s)
     best, best_key, run = "", (), ""
     for i, c in enumerate(s):
         plain = ((c in " _-." or unicodedata.category(c)[0] in "LN")
                  and not "\u1100" <= c <= "\u11ff"  # 拆开的韩文字母
-                 and not (i + 1 < len(s) and unicodedata.category(s[i + 1])[0] == "M"))
+                 and not (i + 1 < len(s) and unicodedata.category(s[i + 1])[0] == "M")
+                 and not (i >= FIND_MAX_REPEAT and s[i - FIND_MAX_REPEAT:i] == c * FIND_MAX_REPEAT))
         if c == "-" and run.endswith(" "):
             run = ""
         run = (run + c).lstrip(" -") if plain else ""
-        term = run[:FIND_MAX_TERM]
+        term = _clip_term(run)
         start = i + 1 - len(run)
         score = _term_score(term[:max(0, stem_end - start)])
         whole = bool(ext) and i == len(s) - 1 and len(term) == len(run)  # 带着完整扩展名
@@ -1338,10 +1378,17 @@ def _find_result(reason, path=""):
             "message": texts[reason], "path": path}
 
 
-def find_dropped_file(name, size, mtime_ms):
-    """按文件名、大小、修改时间找唯一的那个文件。只看文件信息，不读内容。"""
+def _same_mtime(ns, mtime_ms):
+    """浏览器给毫秒，磁盘更细：取整后允许差 1 毫秒。Safari 把毫秒截掉了，毫秒正好是 000 时比到秒。"""
+    if mtime_ms % 1000 == 0:
+        return ns // 1000000000 == mtime_ms // 1000
+    return abs(ns // 1000000 - mtime_ms) <= 1
+
+
+def find_dropped_file(name, size, mtime_ms, is_dir=False):
+    """按文件名、大小、修改时间找唯一的那个文件；文件夹不比大小。只看文件信息，不读内容。"""
     try:
-        size, mtime_ms = int(size), int(float(mtime_ms))
+        size, mtime_ms = 0 if is_dir else int(size), int(float(mtime_ms))
     except (TypeError, ValueError, OverflowError):
         return _find_result("bad_request")
     if size < 0 or not isinstance(name, str):
@@ -1351,7 +1398,7 @@ def find_dropped_file(name, size, mtime_ms):
         return _find_result("bad_name")
     if not hubplat.is_mac():
         return _find_result("not_mac")
-    term = _search_term(name)
+    term = _search_term(name, is_dir)
     if not term:  # 名字里没有够用的一段：不查，也不算超时
         return _find_result("none")
     deadline = time.monotonic() + FIND_TIMEOUT
@@ -1370,8 +1417,10 @@ def find_dropped_file(name, size, mtime_ms):
             st = os.lstat(p)
         except (OSError, ValueError):
             continue
-        # 浏览器给毫秒，磁盘更细：取整后允许差 1 毫秒
-        if not stat.S_ISREG(st.st_mode) or st.st_size != size or abs(st.st_mtime_ns // 1000000 - mtime_ms) > 1:
+        # lstat：软链两种都不算
+        if not (stat.S_ISDIR(st.st_mode) if is_dir else stat.S_ISREG(st.st_mode) and st.st_size == size):
+            continue
+        if not _same_mtime(st.st_mtime_ns, mtime_ms):
             continue
         if p.startswith(_DATA_VOLUME + "/"):
             short = p[len(_DATA_VOLUME):]
@@ -3468,7 +3517,10 @@ class H(BaseHTTPRequestHandler):
                     self.reply(_dumps({"items": pending_cached()}))
                 elif u.path == "/api/screen":
                     nm = q["name"][0]
-                    self.reply(_dumps({"text": screen(nm), "suggest": suggestion(nm)}))
+                    if q.get("only") == ["suggest"]:  # 总管页只要灰字，不抓整屏
+                        self.reply(_dumps({"suggest": suggestion(nm)}))
+                    else:
+                        self.reply(_dumps({"text": screen(nm), "suggest": suggestion(nm)}))
                 elif u.path == "/api/ask_full":
                     nm = (q.get("name") or [""])[0]
                     if not valid_name(nm) or not known_agent(nm):
@@ -3526,7 +3578,8 @@ class H(BaseHTTPRequestHandler):
                     self.reply(_dumps(path_info((q.get("path") or [""])[0], (q.get("name") or [""])[0])))
                 elif u.path == "/api/find_file":
                     self.reply(_dumps(find_dropped_file((q.get("name") or [""])[0], (q.get("size") or [""])[0],
-                                                        (q.get("mtime") or [""])[0])))
+                                                        (q.get("mtime") or [""])[0],
+                                                        (q.get("dir") or [""])[0] == "1")))
                 elif u.path == "/api/file":
                     self.reply(_dumps(read_file((q.get("path") or [""])[0], (q.get("as") or [None])[0],
                                                     (q.get("task") or [None])[0])))
