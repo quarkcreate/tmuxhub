@@ -380,24 +380,29 @@ async function main() {
     // 暂停 → 默认发给 p1 总管；换到 p2 再快速换回 p1，p2 晚到结果不能覆盖
     await evalJs(`document.getElementById("chiefPauseBtn").click()`);
     await waitJs(`getComputedStyle(document.getElementById("chiefPausedBar")).display !== "none" && document.querySelectorAll("#hqQueuedBox .qitem").length === 1`, "暂停后显示项目总管排队列表");
-    await sleep(200);
+    await waitJs(`[...document.querySelectorAll("#hqQueuedBox .qitem")].some(x => x.dataset.id === "q2send")`, "暂停后列表换成 p1 总管的");
     const c5b = await evalJs(`({sel: document.getElementById("chiefTo").value,
       ids: [...document.querySelectorAll("#hqQueuedBox .qitem")].map(x => x.dataset.id)})`);
     QDELAY["p2|w3"] = 450;
+    // 等到列表变成要的样子再读（机器忙时固定等几百毫秒不够）；等不到就照实读，由下面的检查报错
     const c5c = await evalJs(`(async () => {
       const sel = document.getElementById("chiefTo");
+      const has = async id => { for (let i = 0; i < 160; i++) {
+        if ([...document.querySelectorAll("#hqQueuedBox .qitem")].some(x => x.dataset.id === id)) return;
+        await new Promise(r => setTimeout(r, 50)); } };
       sel.value = "p2"; sel.dispatchEvent(new Event("change"));
       await new Promise(r => setTimeout(r, 60));
       sel.value = "p1"; sel.dispatchEvent(new Event("change"));
-      await new Promise(r => setTimeout(r, 650));
+      await new Promise(r => setTimeout(r, 650));   // p2 的旧结果 450 毫秒后才到：先等它到，再看有没有盖掉 p1
+      await has("q2send");
       const a = {ids: [...document.querySelectorAll("#hqQueuedBox .qitem")].map(x => x.dataset.id),
         text: document.getElementById("hqQueuedBox").innerText};
       sel.value = "p2"; sel.dispatchEvent(new Event("change"));
-      await new Promise(r => setTimeout(r, 1000));
+      await has("q3p2");
       const b = {ids: [...document.querySelectorAll("#hqQueuedBox .qitem")].map(x => x.dataset.id),
         text: document.getElementById("hqQueuedBox").innerText};
       sel.value = "p1"; sel.dispatchEvent(new Event("change"));
-      await new Promise(r => setTimeout(r, 350));
+      await has("q2send");
       return {a, b};
     })()`);
     QDELAY["p2|w3"] = 0;

@@ -143,7 +143,8 @@
                     line-height: 16px; padding: 0; font-size: 12px; cursor: pointer; background: var(--quota); color: #fff; }
   .attachitem .ast { position: absolute; left: 2px; bottom: 2px; font-size: 10px; padding: 0 3px; border-radius: 3px;
                     background: rgba(0,0,0,.6); color: #fff; }
-  .attachhint { padding: 0 14px 4px; margin-top: 0; }
+  /* 拖文件的结果写在这一行，长了自己滚，不挤输入框 */
+  .attachhint { padding: 0 14px 4px; margin-top: 0; max-height: 4.6em; overflow-y: auto; overflow-wrap: anywhere; }
   #hqImgHint { padding: 0 0 4px; }
   .attachdrop { outline: 2px dashed var(--accent); outline-offset: 2px; }
   .slashitem { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
@@ -1516,6 +1517,43 @@ function imageCapability(images) {
   if (images === true) return {send: true, hint: ""};
   if (images === false) return {send: false, hint: tr("该会话暂不支持图片")};
   return {send: true, hint: tr("未验证：该会话可能无法读取图片")};
+}
+// 拖文件：路径插进终端输入框，有安全字符以外的字就加单引号（中文不用）
+function shellQuote(p) {
+  const s = String(p);
+  return /^[\p{L}\p{M}\p{N}_\-.\/:@%+,=]+$/u.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
+}
+// 只认本机的 file:// 地址；认不出、解不开、带控制字符的一律返回空串
+function fileUrlPath(url) {
+  const m = String(url || "").trim().match(/^file:\/\/([^\/?#]*)(\/[^?#]*)$/i);
+  if (!m || (m[1] && m[1].toLowerCase() !== "localhost") || /%2f/i.test(m[2])) return "";
+  let p;
+  try { p = decodeURIComponent(m[2]); } catch (e) { return ""; }
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(p) || p.startsWith("//") || p.startsWith("/.file/id=") || /^\/[A-Za-z]:/.test(p)) return "";
+  return p.replace(/\/+$/, "");
+}
+// 整段都是 file: 地址才算（网页链接、选中的一段文字不算）
+function dropFilePaths(uriList, plain) {
+  for (const text of [uriList, plain]) {
+    const lines = String(text || "").split(/\r\n|\r|\n/).filter(x => x.trim() && !x.startsWith("#"));
+    if (lines.length && lines.every(x => /^\s*file:/i.test(x))) return lines.map(fileUrlPath).filter(Boolean);
+  }
+  return [];
+}
+// 按名字把地址对到拖进来的文件上；同名的个数对不上就都不认
+function matchDropPaths(names, paths) {
+  const key = s => String(s).normalize("NFC");
+  return names.map((n, i) => {
+    const same = paths.filter(p => key(p.slice(p.lastIndexOf("/") + 1)) === key(n));
+    if (same.length !== names.filter(x => key(x) === key(n)).length) return "";
+    return same[names.slice(0, i).filter(x => key(x) === key(n)).length];
+  });
+}
+// 在 pos 处插入，前后和别的字隔一个空格
+function spliceText(value, pos, text) {
+  const pre = value.slice(0, pos), post = value.slice(pos);
+  const head = (pre && !/\s$/.test(pre) ? pre + " " : pre) + text + (/^\s/.test(post) ? "" : " ");
+  return {value: head + post, caret: head.length};
 }
 function disp(a) {
   if (!a) return "";
@@ -3523,13 +3561,13 @@ async function sentStillQueued(project, name, msg) {
 }
 async function send() {
   const st = ATTACH.input;
-  if (st.uploading > 0) { toast(tr("图片上传中，请稍候")); return; }
+  if (st.uploading > 0) { toast(busyText(st)); return; }
   const v = $("input").value.trim();
-  const paths = st.items.filter(x => x.status === "done" && x.path && x.owner === sel).map(x => x.path);
+  const paths = st.items.filter(x => x.status === "done" && x.path && x.owner === sel).map(x => x.sendPath || x.path);
   if ((!v && !paths.length) || !sel) return;
   if (paths.length && !attachCap("input").send) { toast(tr("该会话不支持图片")); return; }
   const text = imageMessage(v, paths);
-  const ikey = DRAFT_KEYS.input;
+  const ikey = DRAFT_KEYS.input, seen = st.note;
   $("input").value = "";
   if (ikey) DRAFTS[ikey] = "";
   clearAttachments("input");
@@ -3547,6 +3585,7 @@ async function send() {
     toast(`${tr("发给 {} 失败：", to)}${r.msg || tr("服务器无响应")}`);
     return;
   }
+  clearDropNote(st, seen);
   toast(sendToastText(r.msg, await sentStillQueued(proj, to, r.msg)));
 }
 // 回车提交的统一入口。中文输入法有两个坑：
@@ -3764,8 +3803,9 @@ function updateAttachUI(scope) {
   // 还没加载到会话信息（S.agents 未返回/尚未选中）时先不显示“未验证/不支持”提示，避免进项目页时闪一下
   const ag = attachAgent(scope);
   const cap = (ag && ag.name) ? attachCap(scope) : {send: true, hint: ""};
-  refs.hint.textContent = cap.hint + (st.error ? (cap.hint ? tr("；") : "") + st.error : "");
-  refs.bar.innerHTML = st.items.map(it => `<span class="attachitem ${it.status === "uploading" ? "uploading" : ""}">
+  const wait = st.pending > 0 ? tr("正在查找或复制 {} 个文件…", st.pending) : "";
+  refs.hint.textContent = [cap.hint, st.error, wait, st.note && st.note.text].filter(Boolean).join(tr("；"));
+  refs.bar.innerHTML = st.items.map(it => `<span class="attachitem ${it.status === "uploading" ? "uploading" : ""}"${it.tip ? ` title="${escRaw(it.tip)}"` : ""}>
       <img src="${esc(it.url)}" alt="${tr("图片预览")}">
       ${it.status === "uploading" ? '<span class="ast">' + tr("上传中") + '</span>' : ""}
       <button class="ax" type="button" data-id="${esc(it.id)}" title="${tr("移除")}">×</button>
@@ -3783,6 +3823,11 @@ function setHqSending(on) {
   }
 }
 function updateAttachHints() { ["input", "hqInput"].forEach(updateAttachUI); }
+function clearDropNote(st, seen) {
+  if (!seen || st.note !== seen) return;
+  st.note = null;
+  updateAttachHints();
+}
 function removeAttachmentIn(st, id) {
   const it = st && st.items.find(x => x.id === id);
   if (!it) return;
@@ -3810,7 +3855,7 @@ async function uploadAttachment(scope, file) {
   const url = URL.createObjectURL(file);
   const item = {id: "att-" + (++attachSeq), owner: attachOwner(scope), url, name: file.name || "image",
                 status: "uploading", path: "", size: 0};
-  st.items.push(item); st.uploading++; st.error = "";
+  st.items.push(item); st.uploading++; st.error = ""; st.note = null;
   updateAttachUI(scope);
   try {
     const r = await fetchT("/api/upload", {method: "POST",
@@ -3846,6 +3891,175 @@ function addImageFiles(scope, files) {
   if (use.length > room) { use = use.slice(0, room); toast(tr("单条最多 5 张图片")); }
   use.forEach(f => uploadAttachment(scope, f));
 }
+// ---------- 拖文件：先用拖放数据里的 file://，没有就按文件信息查原文件，再不行才复制 ----------
+const DROP_MAX = 20, COPY_MAX = 20 * 1024 * 1024, IMAGE_MAX = 10 * 1024 * 1024;
+let dropQueue = Promise.resolve();   // 两个输入框、连拖几次都排这一队：后台一次只查一个
+let dropGiveUp = 0;                  // 后台完全不回应时加一：当时在跑和排队的批次都不再发请求
+let dropInternal = false;            // 页面内部发起的拖动（拖选中的文字等）不当文件
+const COMPOSING = {}, AFTER_COMPOSE = {input: [], hqInput: []};
+document.addEventListener("dragstart", () => { dropInternal = true; }, true);
+["dragend", "mousedown"].forEach(t => document.addEventListener(t, () => { dropInternal = false; }, true));
+function busyText(st) { return st.pending > 0 ? tr("文件处理中，请稍候") : tr("图片上传中，请稍候"); }
+function dropHowTo() {
+  return PLATFORM === "mac" ? tr("在访达里选中它按 Option+Command+C 拷贝路径，再粘贴") : tr("请拷贝它的路径再粘贴");
+}
+function dropImage(f) {
+  return attachFileOk(f) && (/^image\/(png|jpe?g|gif|webp)$/i.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.name));
+}
+// 只能在 drop 事件里同步读，事件一过就读不到了
+function readDrop(dt) {
+  const files = Array.from(dt.files || []);
+  const paths = dropFilePaths(dt.getData("text/uri-list"), dt.getData("text/plain"));
+  if (!files.length) {
+    if (dropInternal) return [];
+    return paths.map(p => ({name: p.slice(p.lastIndexOf("/") + 1), file: null, dir: false, path: p}));
+  }
+  const entries = Array.from(dt.items || []).filter(i => i.kind === "file")
+    .map(i => i.webkitGetAsEntry ? i.webkitGetAsEntry() : null);
+  const matched = matchDropPaths(files.map(f => f.name), paths);
+  return files.map((f, i) => ({name: f.name, file: f, dir: !!(entries[i] && entries[i].isDirectory), path: matched[i]}));
+}
+function dropNote(job, text, name) {
+  const names = job.notes.get(text) || [];
+  if (name) names.push(name);
+  job.notes.set(text, names);
+}
+// 同一个原因最多列两个名字。名字不经过 tr，免得叫“上传”的文件被翻译
+function dropNames(names) {
+  return names.slice(0, 2).join(tr("、")) + (names.length > 2 ? tr(" 等 {} 个", names.length) : "");
+}
+function addDrop(scope, list) {
+  // 拖的这一刻就记下是哪个会话的输入框，之后切走也不会写错地方
+  const st = ATTACH[scope], owner = attachOwner(scope), images = attachCap(scope).send;
+  const job = {scope, st, key: DRAFT_KEYS[scope], project: CUR_PROJECT, notes: new Map(), howTo: false, gen: dropGiveUp};
+  if (list.length > DROP_MAX) dropNote(job, tr("一次最多 {} 个，多出的 {} 个没处理", DROP_MAX, list.length - DROP_MAX));
+  job.items = [];
+  list.slice(0, DROP_MAX).forEach(x => {
+    const e = Object.assign({out: "", copy: false, att: null}, x);
+    if (images && x.file && !x.dir && dropImage(x.file)) {
+      if (st.items.length >= ATTACH_MAX) { dropNote(job, tr("单条最多 5 张图片")); return; }
+      e.att = {id: "att-" + (++attachSeq), owner, url: URL.createObjectURL(x.file), name: x.name,
+               status: "uploading", path: "", size: x.file.size};
+      st.items.push(e.att);
+    }
+    job.items.push(e);
+  });
+  st.uploading += job.items.length;
+  st.pending = (st.pending || 0) + job.items.length;
+  st.error = ""; st.note = null;
+  updateAttachUI(scope);
+  dropQueue = dropQueue.then(() => runDrop(job)).catch(e => console.error(e));
+}
+async function dropRequest(job, url, opts, ms) {
+  if (job.project) url += (url.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(job.project);
+  opts.headers = Object.assign({}, opts.headers, {"X-UI-Token": TOKEN});
+  let status = 0, data = null;
+  try {
+    opts.signal = AbortSignal.timeout(ms);
+    const r = await fetch(url, opts);
+    status = r.status;
+    data = learned(await r.json());
+  } catch (e) {}
+  if (status === 403) throw {forbidden: true};
+  return {status, data};
+}
+async function resolveDrop(job, e) {
+  if (e.path) { e.out = e.path; return; }
+  if (e.dir) { dropNote(job, tr("文件夹不复制"), e.name); job.howTo = true; return; }
+  const f = e.file;
+  const q = new URLSearchParams({name: f.name, size: f.size, mtime: f.lastModified});
+  const found = await dropRequest(job, "/api/find_file?" + q, {}, 8000);
+  const d = found.data, silent = !found.status;   // status 0：超时或连不上，什么都没回
+  if (d && d.reason === "found" && typeof d.path === "string" && d.path.startsWith("/") && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(d.path)) {
+    e.out = d.path;
+    return;
+  }
+  if (f.size > COPY_MAX) {
+    if (silent) throw {dead: true};   // 太大不能复制，也就没有第二个请求可试
+    dropNote(job, tr("超过 20MB，没有复制"), e.name); job.howTo = true; return;
+  }
+  // 查找都没回应的，复制不再等那么久；后台回过话、只是在传大文件的照给 60 秒
+  const wait = silent ? 15000 : 60000;
+  const r = e.att && f.size <= IMAGE_MAX
+    ? await dropRequest(job, "/api/upload", {method: "POST", headers: {"Content-Type": f.type || "application/octet-stream"}, body: f}, wait)
+    : await dropRequest(job, "/api/upload_file?" + new URLSearchParams({name: f.name}), {method: "POST", body: f}, wait);
+  if (silent && !r.status) throw {dead: true};
+  const j = r.data;
+  if (!j || !j.ok || !j.path) {
+    // 后台的话带着“怎么拷路径”的，换成短句，办法整批只写一遍
+    const short = j && {runnable: tr("可执行文件和脚本不复制"), too_big: tr("超过 20MB，没有复制")}[j.reason];
+    if (short) job.howTo = true;
+    dropNote(job, short || L((j && j.error) || (r.status ? "HTTP " + r.status : "服务器无响应")), e.name);
+    return;
+  }
+  e.out = j.path; e.copy = true;
+}
+async function runDrop(job) {
+  for (const e of job.items) {
+    if (e.att && !job.st.items.includes(e.att)) continue;   // 等的时候被用户移掉了
+    if (job.gen < dropGiveUp && !e.path && !e.dir) { dropNote(job, tr("服务器无响应"), e.name); continue; }
+    try {
+      await resolveDrop(job, e);
+    } catch (err) {
+      if (err && err.forbidden) { netProblem(403); job.notes.clear(); job.denied = true; break; }
+      if (err && err.dead) { dropGiveUp++; dropNote(job, tr("服务器无响应"), e.name); continue; }
+      dropNote(job, String((err && err.message) || err), e.name);
+    }
+  }
+  finishDrop(job);
+}
+function finishDrop(job) {
+  const paths = [], copies = [];
+  let used = 0;
+  job.items.forEach(e => {
+    if (e.att) {
+      if (!job.st.items.includes(e.att)) return;
+      if (!e.out) return removeAttachmentIn(job.st, e.att.id);
+      Object.assign(e.att, {status: "done", path: e.out, sendPath: shellQuote(e.out),
+                            tip: e.out + (e.copy ? "\n" + tr("这是副本，7 天后清理") : "")});
+    } else if (e.out) paths.push(shellQuote(e.out));
+    else return;
+    used++;
+    if (e.copy) copies.push(e.name);
+  });
+  if (job.howTo) dropNote(job, dropHowTo());   // 紧跟没加进来的文件，别让人以为在说副本
+  copies.forEach(n => dropNote(job, tr("用的是副本，7 天后清理"), n));
+  // 结果写在那个输入框下面，下次拖、粘贴图片或发送成功才清
+  if (job.notes.size && !job.denied) {
+    const parts = Array.from(job.notes, ([text, names]) => names.length ? dropNames(names) + tr("：") + text : text);
+    job.st.note = {text: [job.st.note && job.st.note.text, ...parts].filter(Boolean).join(tr("；"))};
+  }
+  const away = (job.key && DRAFT_KEYS[job.scope] !== job.key) || !$(job.scope).offsetParent;
+  if (away && !job.denied && (used || job.notes.size)) {
+    toast(used ? tr("你已切到别处，结果放在原来那个输入框的草稿里") : tr("你已切到别处，没加进来的原因写在原来那个输入框下面"));
+  }
+  const done = () => {
+    job.st.uploading = Math.max(0, job.st.uploading - job.items.length);
+    job.st.pending = Math.max(0, job.st.pending - job.items.length);
+    updateAttachHints();
+  };
+  if (paths.length) insertDrop(job, paths.join(" "), done);
+  else done();
+}
+function insertDrop(job, text, done) {
+  const scope = job.scope;
+  if (job.key && DRAFT_KEYS[scope] !== job.key) {   // 已经切走：写进原来那份草稿
+    const old = DRAFTS[job.key] || "";
+    DRAFTS[job.key] = spliceText(old, old.length, text).value;
+    return done();
+  }
+  // 输入法正在选字时改输入框会丢字，等选完再写
+  if (COMPOSING[scope]) { AFTER_COMPOSE[scope].push(() => insertDrop(job, text, done)); return; }
+  const el = $(scope), from = el.selectionStart, to = el.selectionEnd;
+  // 大总管发送途中只接在末尾：发完是按开头去掉已发内容的
+  const pos = scope === "hqInput" && hqSending ? el.value.length : to;
+  const r = spliceText(el.value, pos, text);
+  el.value = r.value;
+  if (from === pos && to === pos) el.setSelectionRange(r.caret, r.caret);
+  else el.setSelectionRange(from, to);
+  if (DRAFT_KEYS[scope]) DRAFTS[DRAFT_KEYS[scope]] = el.value;
+  done();
+}
 function initAttach(scope) {
   const refs = attachRefs(scope);
   if (!refs.input) return;
@@ -3872,12 +4086,17 @@ function initAttach(scope) {
     if (e.__attachSeen) return;
     e.__attachSeen = true;
     const dt = e.dataTransfer; if (!dt) return;
-    const files = Array.from(dt.files || []);
-    if (!files.length) return;
-    e.preventDefault(); e.stopPropagation();
+    const list = readDrop(dt);
     leave();
-    addImageFiles(scope, files);
+    if (!list.length) return;   // 链接、选中的文字：浏览器原来怎么做还怎么做
+    e.preventDefault(); e.stopPropagation();
+    addDrop(scope, list);
   };
+  refs.input.addEventListener("compositionstart", () => { COMPOSING[scope] = true; });
+  refs.input.addEventListener("compositionend", () => {
+    COMPOSING[scope] = false;
+    setTimeout(() => AFTER_COMPOSE[scope].splice(0).forEach(f => f()), 0);
+  });
   refs.input.addEventListener("paste", paste);
   refs.input.addEventListener("dragover", over);
   refs.input.addEventListener("dragleave", leave);
@@ -5909,7 +6128,7 @@ async function hqSend() {
   if (hqSending) return;   // 发送中保护：连按两次回车不会发两份
   const st = ATTACH.hqInput;
   const hkey = DRAFT_KEYS.hqInput;
-  if (st.uploading > 0) { toast(tr("图片上传中，请稍候")); return; }
+  if (st.uploading > 0) { toast(busyText(st)); return; }
   const errEl = $("hqSendErr"); if (errEl) errEl.textContent = "";
   const inp = $("hqInput");
   const draft = inp.value;
@@ -5927,11 +6146,12 @@ async function hqSend() {
       return;
     }
   }
-  const paths = st.items.filter(x => x.status === "done" && x.path && (paused || x.owner === hqBossName())).map(x => x.path);
+  const ready = st.items.filter(x => x.status === "done" && x.path && (paused || x.owner === hqBossName()));
+  const paths = ready.map(x => x.sendPath || x.path);
   if (!v && !paths.length) return;
   if (paths.length && !attachCap("hqInput").send) { toast(tr("该会话不支持图片")); return; }
   const text = imageMessage(v, paths);
-  const attIds = st.items.filter(x => paths.includes(x.path)).map(x => x.id);
+  const attIds = ready.map(x => x.id), seen = st.note;
   setHqSending(true);
   try {
     const r = paused
@@ -5951,6 +6171,7 @@ async function hqSend() {
       DRAFTS[hkey] = old.startsWith(draft) ? old.slice(draft.length).trimStart() : "";
     }
     attIds.forEach(id => removeAttachmentIn(st, id));
+    clearDropNote(st, seen);
     updateAttachHints();
     toast(sendToastText(msg, await sentStillQueued(paused ? row.name : "hq", paused ? row.boss : hqBossName(), msg)));
   } finally {

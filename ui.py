@@ -1251,6 +1251,152 @@ def open_file(path, name):
     return _t("已打开文件")
 
 
+# ---------- 拖进来的文件找回真实路径（1.4.2） ----------
+FIND_TIMEOUT = 2.0       # mdfind 和核对结果一共最多这么久
+FIND_COOLDOWN = 600      # mdfind 超时一次，这么久内不再查
+_FIND_LOCK = threading.Lock()  # 同一时间最多一个 mdfind
+_FIND_PAUSE = {"until": 0.0}
+FIND_MAX_TERM = 32       # 查询词最长这么多字
+FIND_MIN_SCORE = 3       # 查询词至少这么多分（见 _search_term）
+FIND_MAX_NAMED = 2000    # 同名的超过这个数就不核对了：核对不完，说不出“只有一个”
+_DATA_VOLUME = "/System/Volumes/Data"  # 同一个文件在系统卷上的另一种写法
+
+
+def _nfc(s):
+    return unicodedata.normalize("NFC", s)
+
+
+def _has_control(s):
+    return any(unicodedata.category(c) == "Cc" for c in s)
+
+
+def _term_score(chars):
+    """这些字能把文件认出来几分：汉字 2，别的字母和数字 1，空格和符号不算。"""
+    return sum(2 if unicodedata.name(c, "").startswith("CJK ") else 1
+               for c in chars if unicodedata.category(c)[0] in "LN")
+
+
+def _search_term(name):
+    """文件名里交给 mdfind 的那一段；没有够用的就返回空串（不查）。只留字母、数字、空格和 _ - .：
+    引号、星号、反斜杠、括号、等号、换行一个也不带过去。带声调、浊点这类能拆开写的字也不带（实测整个
+    查过去两种写法都是 0 条），所以剩下的这段在 NFC、NFD 两种文件名里一模一样。“空格减号”处断开（怕被
+    当成排除语法）。限长。完整文件名只在找回结果后逐字核对。
+
+    哪一段：只给主文件名里的字打分（扩展名不算，只有扩展名的段是 0 分），取分最高的。不到 FIND_MIN_SCORE
+    分的太泛，mdfind 会返回一大堆然后超时；但一段连着扩展名到末尾（1.txt）的，有 1 分就查。"""
+    s = unicodedata.normalize("NFD", name)
+    ext = re.search(r"(?<=.)\.[A-Za-z0-9]{1,10}$", s, re.S)
+    stem_end = ext.start() if ext else len(s)
+    best, best_key, run = "", (), ""
+    for i, c in enumerate(s):
+        plain = ((c in " _-." or unicodedata.category(c)[0] in "LN")
+                 and not "\u1100" <= c <= "\u11ff"  # 拆开的韩文字母
+                 and not (i + 1 < len(s) and unicodedata.category(s[i + 1])[0] == "M"))
+        if c == "-" and run.endswith(" "):
+            run = ""
+        run = (run + c).lstrip(" -") if plain else ""
+        term = run[:FIND_MAX_TERM]
+        start = i + 1 - len(run)
+        score = _term_score(term[:max(0, stem_end - start)])
+        whole = bool(ext) and i == len(s) - 1 and len(term) == len(run)  # 带着完整扩展名
+        if score >= (1 if whole else FIND_MIN_SCORE) and (score, whole, len(term)) > (best_key or (0,)):
+            best, best_key = term, (score, whole, len(term))
+    return best
+
+
+def _spotlight_once(term, deadline):
+    """最多一个 mdfind：有在跑的就回 busy，超时过就停一阵。返回 (结果, 路径列表)。"""
+    if not _FIND_LOCK.acquire(blocking=False):
+        return "busy", []
+    try:
+        if time.monotonic() < _FIND_PAUSE["until"]:
+            return "paused", []
+        status, found = hubplat.spotlight_names(term, deadline - time.monotonic())
+        if status == "timeout":
+            _FIND_PAUSE["until"] = time.monotonic() + FIND_COOLDOWN
+        return status, found
+    finally:
+        _FIND_LOCK.release()
+
+
+def _find_result(reason, path=""):
+    texts = {
+        "found": _t("找到了原文件"),
+        "bad_request": _t("查找参数不对"),
+        "bad_name": _t("这个文件名没法查找"),
+        "not_mac": _t("这个系统没有 Spotlight，找不到原文件"),
+        "none": _t("没有找到原文件（没建索引的盘和目录查不到）。在访达里选中它按 Option+Command+C 拷贝路径，再粘贴"),
+        "multiple": _t("有多个一样的文件，分不清是哪一个"),
+        "paused": _t("Spotlight 暂时没有响应"),
+        "busy": _t("正在查另一个文件，这个没有查"),
+        "too_many": _t("同名文件太多，分不清是哪一个"),
+        "timeout": _t("查找原文件超时"),
+        "unavailable": _t("Spotlight 用不了，找不到原文件"),
+        "not_allowed": _t("这个文件所在位置不允许返回路径"),
+    }
+    return {"ok": reason != "bad_request", "found": reason == "found", "reason": reason,
+            "message": texts[reason], "path": path}
+
+
+def find_dropped_file(name, size, mtime_ms):
+    """按文件名、大小、修改时间找唯一的那个文件。只看文件信息，不读内容。"""
+    try:
+        size, mtime_ms = int(size), int(float(mtime_ms))
+    except (TypeError, ValueError, OverflowError):
+        return _find_result("bad_request")
+    if size < 0 or not isinstance(name, str):
+        return _find_result("bad_request")
+    if (not name or name in (".", "..") or "/" in name or len(name) > 255 or _has_control(name)
+            or any(unicodedata.category(c) == "Cs" for c in name)):
+        return _find_result("bad_name")
+    if not hubplat.is_mac():
+        return _find_result("not_mac")
+    term = _search_term(name)
+    if not term:  # 名字里没有够用的一段：不查，也不算超时
+        return _find_result("none")
+    deadline = time.monotonic() + FIND_TIMEOUT
+    status, found = _spotlight_once(term, deadline)
+    if status != "ok":
+        return _find_result(status)
+    want = _nfc(name)
+    named = {p for p in found if _nfc(os.path.basename(p)) == want}
+    if len(named) > FIND_MAX_NAMED:
+        return _find_result("too_many")
+    hits = {}
+    for p in named:
+        if time.monotonic() > deadline:
+            return _find_result("timeout")
+        try:
+            st = os.lstat(p)
+        except (OSError, ValueError):
+            continue
+        # 浏览器给毫秒，磁盘更细：取整后允许差 1 毫秒
+        if not stat.S_ISREG(st.st_mode) or st.st_size != size or abs(st.st_mtime_ns // 1000000 - mtime_ms) > 1:
+            continue
+        if p.startswith(_DATA_VOLUME + "/"):
+            short = p[len(_DATA_VOLUME):]
+            try:
+                if os.path.samestat(os.lstat(short), st):
+                    p = short
+            except OSError:
+                pass
+        hits[p] = st
+    # 先定“只有一个”，再查能不能给：不能给的那个也要算数，否则会把另一个当成它
+    if not hits:
+        return _find_result("none")
+    if len(hits) > 1:
+        return _find_result("multiple")
+    try:
+        rp = Path(next(iter(hits))).resolve(strict=True)
+        if not _path_allowed(rp) or _other_project_state(rp):
+            return _find_result("not_allowed")
+    except (OSError, RuntimeError, ValueError):
+        return _find_result("none")
+    if _has_control(str(rp)):  # 路径要插进终端输入框，换行会直接发出去
+        return _find_result("not_allowed")
+    return _find_result("found", str(rp))
+
+
 def _sensitive(p):
     parts = {str(x).casefold() for x in p.parts}
     if parts & {x.casefold() for x in SENSITIVE_DIRS}:
@@ -2544,6 +2690,7 @@ def slash_commands(name):
 # ---------- 面板图片附件（1.1.9） ----------
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 _ATTACH_FILE_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{8}\.(?:png|jpg|gif|webp)$")
+_COPY_FILE_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{8}-f(?:\.[a-z0-9]{1,10})?$")  # 文件副本带 -f
 _ATTACH_PROJECT_RE = re.compile(r"[A-Za-z0-9_.-]{1,32}")
 _ATTACH_CLEAN = {"ts": 0.0, "root": ""}
 
@@ -2596,6 +2743,60 @@ def save_attachment(data, root=None, project=None, now=None):
     ext = _image_ext(data)
     if not ext:
         raise ValueError(_t("只支持 png/jpg/gif/webp 图片"))
+    return _write_attachment(data, "." + ext, root, project, now)
+
+
+# 找不到原文件时退回复制（1.4.2）。浏览器不给执行权限，所以扩展名和文件头两样都看：
+# 文件头认得出改了名或没扩展名的程序和脚本；扩展名认得出没有文件头、双击就运行的那些。
+MAX_COPY_BYTES = 20 * 1024 * 1024
+RUNNABLE_EXTS = frozenset("""
+app command tool terminal sh bash zsh csh fish workflow action scpt scptd applescript pkg mpkg dmg
+exe msi msp bat cmd com scr pif cpl ps1 vbs vbe wsf wsh hta lnk reg msc appimage deb rpm run bin
+jar desktop webloc inetloc fileloc url so dylib dll mobileconfig shortcut jnlp prefpane
+""".split())
+_RUNNABLE_MAGIC = (
+    b"#!", b"MZ", b"\x7fELF",
+    b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe",  # Mach-O
+    b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf",  # Mach-O 通用二进制（Java class 同头，一并拒绝）
+    b"xar!",                      # 安装包
+    b"FasdUAS",                   # 编译过的 AppleScript
+    b"L\x00\x00\x00\x01\x14\x02\x00",  # Windows 快捷方式
+    b"book\x00\x00\x00\x00mark",  # 访达替身
+)
+
+
+# 看不见、但类别不是空白/控制/格式/组合符号的填充字符
+_BLANK_FILLERS = "\u115f\u1160\u3164\uffa0\u2800"
+
+
+def _trailing_junk(c):
+    """扩展名后面看不出来的东西：点、空白、控制字符、零宽字符。"""
+    return (c == "." or c.isspace() or c in _BLANK_FILLERS
+            or unicodedata.category(c) in ("Cc", "Cf", "Mn", "Me", "Zs", "Zl", "Zp"))
+
+
+def _copy_ext(name):
+    """原文件名的扩展名（小写）；尾部的点和看不见的字符去掉再看。"""
+    base = str(name or "")
+    end = len(base)
+    while end and _trailing_junk(base[end - 1]):
+        end -= 1
+    base = base[:end]
+    return base.rsplit(".", 1)[1].lower() if "." in base else ""
+
+
+def is_runnable(name, data):
+    return _copy_ext(name) in RUNNABLE_EXTS or data.startswith(_RUNNABLE_MAGIC)
+
+
+def save_copy(data, name, root=None, project=None, now=None):
+    """保存拖进来的文件副本（600，不带执行位）。只从原名取扩展名，副本名由服务端生成。"""
+    ext = _copy_ext(name)
+    suffix = "-f" + ("." + ext if re.fullmatch(r"[a-z0-9]{1,10}", ext) else "")
+    return _write_attachment(data, suffix, root, project, now)
+
+
+def _write_attachment(data, suffix, root, project, now):
     base = Path(root) if root is not None else attachments_root()
     pname = project if project is not None else _attachment_project()
     if not _ATTACH_PROJECT_RE.fullmatch(pname or "") or pname in (".", ".."):
@@ -2609,7 +2810,7 @@ def save_attachment(data, root=None, project=None, now=None):
         raise ValueError(_t("附件目录越界"))
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(time.time() if now is None else now))
     for _ in range(20):
-        path = proj / f"{stamp}-{secrets.token_hex(4)}.{ext}"
+        path = proj / f"{stamp}-{secrets.token_hex(4)}{suffix}"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW
@@ -2657,7 +2858,8 @@ def cleanup_attachments(root=None, max_age=7 * 86400, now=None):
             continue
         for f in files:
             try:
-                if f.is_symlink() or not f.is_file() or not _ATTACH_FILE_RE.fullmatch(f.name):
+                if (f.is_symlink() or not f.is_file()
+                        or not (_ATTACH_FILE_RE.fullmatch(f.name) or _COPY_FILE_RE.fullmatch(f.name))):
                     continue
                 if f.stat().st_mtime < cutoff:
                     f.unlink()
@@ -3322,6 +3524,9 @@ class H(BaseHTTPRequestHandler):
                     self.reply(_dumps(task_diff((q.get("id") or [""])[0])))
                 elif u.path == "/api/path_info":
                     self.reply(_dumps(path_info((q.get("path") or [""])[0], (q.get("name") or [""])[0])))
+                elif u.path == "/api/find_file":
+                    self.reply(_dumps(find_dropped_file((q.get("name") or [""])[0], (q.get("size") or [""])[0],
+                                                        (q.get("mtime") or [""])[0])))
                 elif u.path == "/api/file":
                     self.reply(_dumps(read_file((q.get("path") or [""])[0], (q.get("as") or [None])[0],
                                                     (q.get("task") or [None])[0])))
@@ -3348,7 +3553,7 @@ class H(BaseHTTPRequestHandler):
         if not self.local_only():
             return
         u = urlparse(self.path)
-        if u.path not in ("/api/act", "/api/upload", "/api/label"):
+        if u.path not in ("/api/act", "/api/upload", "/api/upload_file", "/api/label"):
             self.send_error(404); return
         if not token_ok(self.headers.get("X-UI-Token")):
             self.send_error(403); return
@@ -3358,6 +3563,8 @@ class H(BaseHTTPRequestHandler):
             self.send_error(403); return
         if u.path == "/api/upload":
             return self._handle_upload(parse_qs(u.query))
+        if u.path == "/api/upload_file":
+            return self._handle_upload_file(parse_qs(u.query))
         try:
             raw = self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"
             d = json.loads(raw)
@@ -3401,6 +3608,51 @@ class H(BaseHTTPRequestHandler):
         invalidate_sidebar_cache()
         # code 是不随语言变的结果代号；没有代号的动作是空串，前端不能当成功
         self.reply(_dumps({"msg": msg, "ok": ok, "code": getattr(msg, "code", "")}))
+
+    def _handle_upload_file(self, q):
+        """找不到原文件时的副本上传：?name= 原文件名，正文是原始内容。可以是空文件。"""
+        def refuse(code, msg, reason):
+            self.close_connection = True
+            return self.reply_json({"ok": False, "error": msg, "reason": reason}, code)
+
+        try:
+            length = int(self.headers.get("Content-Length", "") or "")
+        except ValueError:
+            length = -1
+        if length < 0:
+            return refuse(400, _t("空文件或缺少 Content-Length"), "bad_request")
+        if length > MAX_COPY_BYTES:
+            return refuse(413, _platform_text(
+                _t("超过 20MB，没有复制。在访达里选中它按 Option+Command+C 拷贝路径，再粘贴"),
+                _t("超过 20MB，没有复制。请拷贝它的路径再粘贴")), "too_big")
+        name = (q.get("name") or [""])[0]
+        proj = None
+        try:
+            proj = pick_project(q)
+            ctx = use_project(proj) if proj else nullcontext()
+            with ctx:
+                data = bytearray()
+                while len(data) < length:
+                    chunk = self.rfile.read(min(65536, length - len(data)))
+                    if not chunk:
+                        break
+                    data.extend(chunk)
+                if len(data) != length:
+                    return refuse(400, _t("上传内容不完整"), "bad_request")
+                data = bytes(data)
+                if is_runnable(name, data):
+                    return refuse(415, _platform_text(
+                        _t("可执行文件和脚本不复制。在访达里选中它按 Option+Command+C 拷贝路径，再粘贴"),
+                        _t("可执行文件和脚本不复制。请拷贝它的路径再粘贴")), "runnable")
+                maybe_cleanup_attachments()
+                path = save_copy(data, name)
+                self.reply_json({"ok": True, "path": str(path), "name": path.name, "size": len(data), "copy": True})
+        except KeyError:
+            refuse(404, _t("没有项目 {}", proj), "bad_request")
+        except ValueError as e:
+            refuse(400, str(e), "failed")
+        except Exception as e:
+            refuse(500, _t("上传失败：{}", e), "failed")
 
     def _handle_upload(self, q):
         """原始二进制 + 面板口令；流式计数，魔数定类型，服务端生成文件名。"""

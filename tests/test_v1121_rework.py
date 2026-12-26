@@ -248,7 +248,7 @@ class MultiProjectActionLockTest(unittest.TestCase):
             with lock:
                 active[0] += 1
                 active[1] = max(active[1], active[0])
-            time.sleep(0.25)
+            time.sleep(1)
             with lock:
                 active[0] -= 1
             return "ok"
@@ -265,9 +265,9 @@ class MultiProjectActionLockTest(unittest.TestCase):
         for t in ts:
             t.start()
         for t in ts:
-            t.join(2)
+            t.join(10)
         self.assertEqual(active[1], 2, "不同项目被同一把项目锁串行了")
-        self.assertLess(time.perf_counter() - t0, 0.45)
+        self.assertLess(time.perf_counter() - t0, 1.9)  # 排队做至少 2 秒；机器忙时多留余量
 
 
 class StateVisibleScreenTest(SingleBase):

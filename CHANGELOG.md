@@ -1,5 +1,20 @@
 # 更新记录 / Changelog
 
+## 1.4.2（2026-12-25）
+- **从访达拖文件进输入框，会填上它的路径**：以前只收图片。现在普通文件、文件夹、一次多个都可以，会话和大总管的输入框都行；路径里有空格等特殊字符时会自动加引号。
+- **尽量用原文件，不复制**：浏览器给了路径就直接用；没给的话，在 Mac 上按文件名、大小、修改时间找原文件，不读内容，最多找 2 秒。
+- **找不到，或者有好几个一样的，才复制一份**，并告诉你这是副本，7 天后清理。超过 20 MB 的和可执行文件不复制，会提示你怎么拷贝路径再粘贴。
+- **文件夹只填路径，不复制**：拿不到路径时会提示你拷贝路径再粘贴。
+- 拖进来的图片也优先用原文件，缩略图照旧显示；粘贴截图和以前一样。
+
+**English**
+
+- **Dragging files from Finder into the input box now fills in their paths**: before, only images were accepted. Ordinary files, folders and several items at once all work, for sessions and for the Chief. Paths with spaces or other special characters are quoted for you.
+- **The original file is used when possible, without copying**: if the browser provides the path, it is used directly. If not, on a Mac the original is looked up by name, size and modification time for up to 2 seconds; its contents are not read.
+- **A copy is made only when the original cannot be found or several files match**. You are told that it is a copy, and it is removed after 7 days. Files over 20 MB and programs are not copied; you are shown how to copy the path and paste it instead.
+- **Folders are never copied**, only their path is filled in. If the path is not available, you are asked to copy and paste it.
+- Dragged images also use the original file when possible and still show a thumbnail. Pasting screenshots works as before.
+
 ## 1.4.1（2026-12-25）
 - **点会话里的文件路径，弹出小菜单**：打开文件、在访达中显示、拷贝路径（Linux 和 Windows 上是“在文件管理器中显示”）。以前点一下就直接在访达显示。
 - **“打开文件”只对普通文档开放**：PDF、图片、音视频、文本、表格、Word、Excel、PowerPoint、Pages、Numbers。脚本、程序、网页、旧版和带宏的 Office 文件，以及指向它们的替身，只能显示和拷贝路径。

@@ -109,6 +109,18 @@ eq("slash-case", slashFilter(sic, "/MOD").map(x=>x.cmd), ["/model"]);
 eq("image-message-text", imageMessage("  hello  ", ["/tmp/a.png"]), "hello\n[图片] /tmp/a.png");
 eq("image-message-multi", imageMessage("", ["/tmp/a.png", "/tmp/b.jpg"]), "[图片] /tmp/a.png\n[图片] /tmp/b.jpg");
 eq("image-message-only-text", imageMessage("hello", []), "hello");
+eq("shell-quote-plain", shellQuote("/u/报告-1_a.b@2%+,=:x"), "/u/报告-1_a.b@2%+,=:x");
+eq("shell-quote-space", shellQuote("/u/a b"), "'/u/a b'");
+eq("shell-quote-meta", ["$", "(", "&", ";", "*", "`", "\"", "\\", "!", "#", "~", "（", "\u3000"].map(c => shellQuote("/u/" + c)[0]).join(""), "'".repeat(13));
+eq("shell-quote-single", shellQuote("/u/it's"), "'/u/it'\\''s'");
+eq("file-url-ok", fileUrlPath("file://LocalHost/u/%E4%B8%AD%20a/"), "/u/中 a");
+eq("file-url-bad", ["file://h/u/a", "file:///u/%zz", "file:///u/%00", "file:///u/%0A", "file:///u/%E2%80%A8", "file:///u/a%2Fb",
+  "file:///.file/id=1.2", "file:///C:/a", "file:////srv/a", "file:///u/a?x", "file:///u/a#x", "file:/u/a", "http://x/a", "file:///"].map(fileUrlPath).join(""), "");
+eq("drop-paths-plain-fallback", dropFilePaths("", "file:///u/a\nfile:///u/b"), ["/u/a", "/u/b"]);
+eq("drop-paths-mixed-text", dropFilePaths("", "看\nfile:///u/a"), []);
+eq("drop-match-same-name", matchDropPaths(["a", "a"], ["/x/a", "/y/a"]), ["/x/a", "/y/a"]);
+eq("drop-match-ambiguous", matchDropPaths(["a", "a"], ["/x/a"]), ["", ""]);
+eq("splice", [spliceText("前后", 1, "/p").value, spliceText("", 0, "/p").value, spliceText("a ", 2, "/p").value], ["前 /p 后", "/p ", "a /p "]);
 eq("image-cap-yes", imageCapability(true), {send:true, hint:""});
 eq("image-cap-no", imageCapability(false), {send:false, hint:"该会话暂不支持图片"});
 eq("disp-label", disp({name:"a", label:"甲方造价"}), "甲方造价");

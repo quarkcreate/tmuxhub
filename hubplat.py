@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 
@@ -486,6 +487,42 @@ def open_path(path):
     if is_wsl():
         return _wsl_explorer(path)
     return _linux_open(path)
+
+
+MDFIND = "/usr/bin/mdfind"  # 写死系统自带的，不按 PATH 找
+
+
+def _run_bounded(args, timeout):
+    """跑一个只读的查询程序。返回 (结果, 标准输出)，结果是 ok / timeout / unavailable。
+    超时就杀掉并收尸；杀了还不退（卡在内核里）也不陪着等，交给后台线程收。"""
+    try:
+        p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return "unavailable", b""
+    try:
+        out = p.communicate(timeout=timeout)[0]
+    except subprocess.TimeoutExpired:
+        p.kill()
+        try:
+            p.communicate(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            p.stdout.close()
+            threading.Thread(target=p.wait, daemon=True).start()
+        return "timeout", b""
+    except BaseException:
+        p.kill()
+        p.wait()
+        raise
+    return ("ok", out) if p.returncode == 0 else ("unavailable", b"")
+
+
+def spotlight_names(term, timeout):
+    """Spotlight 按文件名找（只是初筛，调用方自己核对）。返回 (结果, 路径列表)。
+    term 由调用方清洗过：mdfind -name 会把一些符号当语法。"""
+    if not term or term.startswith("-") or "\0" in term:
+        return "unavailable", []
+    status, out = _run_bounded([MDFIND, "-0", "-name", term], max(0.1, timeout))
+    return status, [os.fsdecode(x) for x in out.split(b"\0") if x]
 
 
 def reveal_path(path):
